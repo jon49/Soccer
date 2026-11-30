@@ -3,8 +3,8 @@ import type { Actions, Page } from "../app/page.js";
 import { replace } from "@jon49/web/app/dom.js";
 import { loginView } from "../app/layout.js";
 import { navigate } from "@jon49/web/app/router.js";
-import { call } from "../app/worker.js";
 import * as globalDb from "../data/global-model.js";
+import sync from "../data/sync.js";
 import html from "html-template-tag-stream";
 import {
   inviteUrl,
@@ -148,7 +148,7 @@ ${membersView(await spaceMembers(team.id))}`,
 
 async function syncQuietly() {
   try {
-    return (await call("sync")).status;
+    return (await sync()).status;
   } catch (err) {
     console.error("sync after sharing change failed", err);
     return 0;

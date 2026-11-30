@@ -28,7 +28,7 @@ This is an **offline-first PWA** whose pages render **in the browser**, from Ind
 
 ### The app shell and its pages
 
-The app layer is shared with ../weight: the page side in `../jon49-web` (`@jon49/web/app/*.js`, `auth-page.js`), the service worker and the build in `../jon49-sw` (`@jon49/sw/app-worker.js`, `auth.js`, `sync-queue.js`, `vite.js`). Change it there, for both apps.
+The app layer is shared with ../weight: the page side in `../jon49-web` (`@jon49/web/app/*.js`, including `auth.js` and `sync-queue.js`, and `auth-page.js`), the service worker and the build in `../jon49-sw` (`@jon49/sw/app-worker.js`, `vite.js`). Change it there, for both apps.
 
 - `src/web/index.html` is the app shell: the header, `<main id=main data-root>`, the toasts, and `src/web/app/main.ts`. Every page of the app (`/web/teams`, `/web/match?teamId=1&gameId=2`, ...) is this one document: the service worker, the Vite dev server (`vite.config.ts`) and NGINX all answer them with the shell.
 - `src/web/app/main.ts` holds the route table, each path to a page module, and starts `@jon49/web/app/router.js`, which loads a module with `import()` the first time it's opened, renders it into `<main>` and draws the header (`app/layout.ts`). Links to app pages, back/forward and `navigate()` render in place with `history.pushState`; `refresh()` draws the current page again (after a sync brings new data). `refresh()` runs after the action in progress, so an action mustn't wait for it.
@@ -40,7 +40,7 @@ The app layer is shared with ../weight: the page side in `../jon49-web` (`@jon49
 
 ### The service worker
 
-`src/web/sw.ts` (`@jon49/sw/app-worker.js`) does only three things: keeps the build's files in a cache (the build fills in `__FILES__` and `__VERSION__`), answers navigations under `/web/` with the shell, and runs **sync and every authenticated call to the server** when a page asks over `postMessage` (`app/worker.ts` `call("sync")`, `authFetch(...)`, `call("deleteAccount")`). The worker runs these one at a time for every tab (`@jon49/sw/sync-queue.js`), so two can't sync at once or refresh the login token over each other. In development (`npm start`) it's registered as a module worker from `/web/sw.ts` and does only the last.
+`src/web/sw.ts` (`@jon49/sw/app-worker.js`) does only two things: keeps the build's files in a cache (the build fills in `__FILES__` and `__VERSION__`) and answers navigations under `/web/` with the shell. It doesn't sync or touch IndexedDB; the page does. In development (`npm start`) it's registered as a module worker from `/web/sw.ts` and does nothing.
 
 The production build (`vite build`, `vite.config.ts`, `@jon49/sw/vite.js`) writes the HTML pages, hashed modules and CSS under `/web/assets/`, copies `src/web/images` unhashed (made by `tasks/make-icons.sh`; the manifest names its icons) except what the app shell links, which gets hashed copies (`apple-touch-icon.png`, `manifest.json`; `soccer.ico` is linked with `vite-ignore` since the manifest names it too), then builds `/web/sw.js` as a **classic** script with the list of every file. It must stay classic: browsers that installed an earlier version registered it as one.
 
@@ -49,8 +49,9 @@ The auth pages (`/login`, `/register`, `/forgot-password`, `/reset-password`) an
 ### Data layer & sync
 
 - All app data lives in **IndexedDB via `idb-keyval`**. `src/web/data/db.ts` wraps `set`/`update` so that anything with a `_rev` field is added to the `"updated"` set on write (and, in a page, fires `db:changed`).
-- `src/web/data/sync.ts` (run by the service worker) is the bidirectional sync against ImageBase at `/api/data`. It posts updated keys, receives server changes, writes them back, updates `lastSyncedId`, and clears `"updated"`. Auth tokens (1h TTL) are auto-refreshed once on 401 via `/api/auth/v1/refresh` (`@jon49/sw/auth.js` `authFetch`).
-- `src/web/app/sync.ts` asks the worker to sync once per browser session and a moment after each `db:changed` (debounced, `@jon49/web/app/auto-sync.js`), and keeps the header's sync count. When a sync brings new data it redraws the page. It is suppressed during a match when Settings' `disableAutoSyncDuringGame` is set. Errors are swallowed silently; the sync button reports them.
+- `src/web/data/sync.ts` is the bidirectional sync against ImageBase at `/api/data`, run in the page. It posts updated keys, receives server changes, writes them back, updates `lastSyncedId`, and clears `"updated"`. Auth tokens (1h TTL) are auto-refreshed once on 401 via `/api/auth/v1/refresh` (`@jon49/web/app/auth.js` `authFetch`).
+- **One sync or server call at a time.** The sync, deleting the account or the device's data, and the other calls to the server (`data/share-api.ts`, `data/repo-schedule.ts`) go through `afterSync` (`@jon49/web/app/sync-queue.js`), so the sync button can't start a sync over auto-sync's, and a sync can't write its data back after the device was cleared. The queue lives in the page, which the app's links don't load again; a sync cut off by a reload or a closed tab is sent again by the next one.
+- `src/web/app/sync.ts` syncs once per browser session and a moment after each `db:changed` (debounced, `@jon49/web/app/auto-sync.js`), and keeps the header's sync count. When a sync brings new data it redraws the page. It is suppressed during a match when Settings' `disableAutoSyncDuringGame` is set. Errors are swallowed silently; the sync button reports them.
 - **Anything saved with `_rev` syncs to the backend.** Calling `set`/`update` with `sync: false` (or on a value with no `_rev`) keeps it local-only — used for auth tokens, settings, the `updated` set itself, and ephemeral `loggedIn` flag.
 
 ### Match state machine

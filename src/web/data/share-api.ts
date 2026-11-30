@@ -3,13 +3,16 @@
 // same rows as equals. The team's id *is* the space id, so its keys never
 // collide with anyone's personal teams. The local side of sharing is in
 // repo-share.ts.
-import { authFetch } from "../app/worker.js";
-import { OFFLINE_STATUS } from "@jon49/sw/auth.js";
+import { OFFLINE_STATUS, authFetch } from "@jon49/web/app/auth.js";
+import { afterSync } from "@jon49/web/app/sync-queue.js";
 
 export type ApiResult<T> = { ok: true; json: T } | { ok: false; status: number; message: string };
 
 async function api<T>(method: "GET" | "POST" | "DELETE", path: string): Promise<ApiResult<T>> {
-  let res = await authFetch(path, { method, headers: { "Content-Type": "application/json" } });
+  // After any sync in flight, as every call to the server waits its turn.
+  let res = await afterSync(() =>
+    authFetch(path, { method, headers: { "Content-Type": "application/json" } }),
+  );
   if (res.ok) return { ok: true, json: await res.json() };
   let message =
     res.status === OFFLINE_STATUS

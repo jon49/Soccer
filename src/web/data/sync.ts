@@ -1,7 +1,7 @@
-import { authFetch } from "@jon49/sw/auth.js";
+import { authFetch } from "@jon49/web/app/auth.js";
 import { getMany, setMany, update, transaction, promisifyRequest } from "./db.js";
 import * as globalDb from "./global-model.js";
-import { afterSync } from "@jon49/sw/sync-queue.js";
+import { afterSync } from "@jon49/web/app/sync-queue.js";
 import { spacesForget, teamMoveLocal } from "./repo-share.js";
 import { isMovedTeam, isTeamKey, movesIn } from "./share-logic.js";
 import {
@@ -22,9 +22,10 @@ export interface SyncResult {
   messages: string[];
 }
 
-// One sync at a time: a manual sync, auto-sync and other tabs all share this
-// service worker, and two rounds in flight at once would each confirm keys
-// against stale reads. A sync asked for while one runs waits its turn.
+// One sync at a time: the sync button, auto-sync and the pages that sync after
+// a change can each ask while one runs, and two rounds in flight at once would
+// each confirm keys against stale reads. A sync asked for while one runs waits
+// its turn (@jon49/web/app/sync-queue.js).
 export default function sync(): Promise<SyncResult> {
   return afterSync(syncWithRetry);
 }
@@ -194,7 +195,6 @@ function postSync(body: PostData) {
     method: "POST",
     body: JSON.stringify(body),
     headers: { "Content-Type": "application/json" },
-    keepalive: true,
   });
 }
 

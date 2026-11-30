@@ -1,11 +1,11 @@
 import type { Actions, Page } from "../app/page.js";
 import { replace } from "@jon49/web/app/dom.js";
 import { loginView as headerLoginView } from "../app/layout.js";
-import { call } from "../app/worker.js";
 import * as globalDb from "../data/global-model.js";
 import html from "html-template-tag-stream";
 import { get } from "../data/db.js";
 import { inviteAccept, invitePreview } from "../data/share-api.js";
+import sync from "../data/sync.js";
 import { reject } from "../data/utils.js";
 import { validateObject } from "promise-validation";
 
@@ -78,7 +78,7 @@ const actions: Actions = {
     // The new space shows up in this sync's membership list, and with no
     // cursor yet it pulls the team's whole history.
     try {
-      await call("sync");
+      await sync();
     } catch (err) {
       console.error("sync after joining failed", err);
     }

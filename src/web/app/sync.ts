@@ -1,4 +1,4 @@
-// Syncing, which the service worker does (sw.ts):
+// Syncing (data/sync.ts):
 //
 // - The sync button in the header syncs now and says how it went.
 // - Auto-sync (@jon49/web/app/auto-sync.js) syncs once per browser session,
@@ -13,14 +13,14 @@ import { startAutoSync as autoSync } from "@jon49/web/app/auto-sync.js";
 import { replace } from "@jon49/web/app/dom.js";
 import { refresh } from "@jon49/web/app/router.js";
 import { loginView, syncCountView } from "./layout.js";
-import { call } from "./worker.js";
+import syncData from "../data/sync.js";
 
 export async function updateSyncCount() {
   await replace(syncCountView((await globalDb.updated()).length));
 }
 
 async function sync() {
-  let result = await call("sync");
+  let result = await syncData();
   await updateSyncCount();
   return result;
 }
@@ -60,8 +60,8 @@ export async function syncNow() {
   }
 }
 
-// For the e2e tests (e2e/fixtures.ts): a sync, as the button does, with the
-// worker's result, once the page is drawn again.
+// For the e2e tests (e2e/fixtures.ts): a sync, as the button does, with its
+// result, once the page is drawn again.
 (window as any).appSync = syncAndDraw;
 
 export function startAutoSync() {

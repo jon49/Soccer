@@ -1,5 +1,5 @@
 // Sharing a team with other coaches: the local data (share-api.ts calls the
-// server). Used by sync in the service worker, and by the Share page.
+// server). Used by sync, and by the Share page.
 import { createStore, promisifyRequest } from "idb-keyval";
 import { getMany, type Settings, type Teams } from "./db.js";
 import { canonicalKey, keysInSpaces } from "./sync-logic.js";

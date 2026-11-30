@@ -20,9 +20,8 @@ Use it at <https://soccer.jnyman.com>.
 ## How it's built
 
 It's an offline-first progressive web app. Its pages render in the browser
-from IndexedDB, and a small service worker keeps it working offline and syncs
-with the server, an [ImageBase](https://github.com/jon49/Imagebase) instance of its own. The app
-layer is shared with [weight](https://github.com/jon49/WeightTracker) through
+from IndexedDB and sync with the server, an [ImageBase](https://github.com/jon49/Imagebase) instance of its own, and a
+small service worker keeps it working offline. The app layer is shared with [weight](https://github.com/jon49/WeightTracker) through
 `@jon49/web` and `@jon49/sw`.
 
 [`native/`](native/README.md) is a second client, written in V for Linux

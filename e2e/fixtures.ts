@@ -72,14 +72,12 @@ export class Coach {
 
   offline = false;
 
-  async goto(path: string) {
-    if (
-      this.offline &&
-      path.startsWith("/web/") &&
-      new URL(this.page.url()).pathname.startsWith("/web/")
-    ) {
-      // Offline, the coach moves within the app that's open, by a link (in
-      // development nothing is cached to load a page from).
+  // With `link` (and always offline), the coach moves within the app that's
+  // open, by a link, as the app's own links do: the page isn't loaded again,
+  // so what it's running (a sync) carries on. Offline, in development,
+  // nothing is cached to load a page from.
+  async goto(path: string, { link = this.offline } = {}) {
+    if (link && path.startsWith("/web/") && new URL(this.page.url()).pathname.startsWith("/web/")) {
       await this.page.evaluate(
         (href) =>
           new Promise<void>((resolve) => {
@@ -168,8 +166,8 @@ export class Coach {
 
   // Deletes the account from Settings (the confirm is accepted); returns the
   // toasts the app showed.
-  async deleteAccount(): Promise<string[]> {
-    await this.goto("/web/settings");
+  async deleteAccount({ link = false } = {}): Promise<string[]> {
+    await this.goto("/web/settings", { link });
     let { messages } = await this.tap("deleteAccount", () =>
       this.page.click("#account button:has-text('Delete account')"),
     );

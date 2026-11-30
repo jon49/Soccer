@@ -8,7 +8,7 @@ export {
   setAuthTokens,
   setLoggedIn,
   type AuthTokens,
-} from "@jon49/sw/auth.js";
+} from "@jon49/web/app/auth.js";
 
 function parseKey(key: unknown): string | number {
   return typeof key === "string" && key.startsWith("[")

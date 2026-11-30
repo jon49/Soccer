@@ -6,7 +6,7 @@ import { loginView } from "../app/layout.js";
 import type { Actions, Page } from "../app/page.js";
 import { replace } from "@jon49/web/app/dom.js";
 import { navigate } from "@jon49/web/app/router.js";
-import { call } from "../app/worker.js";
+import { deleteAccount, deleteLocalData } from "../data/account.js";
 
 const render = async () => {
   let [{ disableAutoSyncDuringGame, hideHelp }, loggedIn, updated] = await Promise.all([
@@ -143,7 +143,7 @@ const actions: Actions = {
   exportData,
 
   async deleteAccount() {
-    let status = await call("deleteAccount");
+    let status = await deleteAccount();
     if (status === 401) {
       await replace(loginView());
       return "Log in again, then delete your account.";
@@ -160,7 +160,7 @@ const actions: Actions = {
 
   // Then off to the Teams page, which starts over with the welcome.
   async deleteLocalData() {
-    await call("deleteLocalData");
+    await deleteLocalData();
     await navigate("/web/teams", { replace: true });
     return "Saved!";
   },

@@ -1,8 +1,8 @@
 import type { GameState, Team } from "./db.js";
 import { gameStatesGet, isSharedTeamId, teamSave } from "./repo-team.js";
 import { playerGameAllGet, statIds } from "./repo-player-game.js";
-import { authFetch } from "../app/worker.js";
-import { OFFLINE_STATUS } from "@jon49/sw/auth.js";
+import { OFFLINE_STATUS, authFetch } from "@jon49/web/app/auth.js";
+import { afterSync } from "@jon49/web/app/sync-queue.js";
 import { renderScheduleHtml, type GameGoals } from "../pages/schedule-html.js";
 
 // Per ../ImageBase/README.md "Published pages": an owner- or space-member-
@@ -45,20 +45,22 @@ export async function publishTeamSchedule(team: Team): Promise<{ url: string }> 
   let gameStates = await gameStatesGet(team.id, team.games);
   let html = renderScheduleHtml(team, gameStates, await goalsGet(team, gameStates));
 
-  let res = await authFetch(PUBLISH_URL, {
-    method: "POST",
-    body: JSON.stringify({
-      id: guid,
-      // Any member of a shared team's space may publish or overwrite its page.
-      ...(isSharedTeamId(team.id) ? { space: team.id } : {}),
-      html: {
-        filename: "schedule.html",
-        content_type: "text/html",
-        data: base64Encode(html),
-      },
+  let res = await afterSync(() =>
+    authFetch(PUBLISH_URL, {
+      method: "POST",
+      body: JSON.stringify({
+        id: guid,
+        // Any member of a shared team's space may publish or overwrite its page.
+        ...(isSharedTeamId(team.id) ? { space: team.id } : {}),
+        html: {
+          filename: "schedule.html",
+          content_type: "text/html",
+          data: base64Encode(html),
+        },
+      }),
+      headers: { "Content-Type": "application/json" },
     }),
-    headers: { "Content-Type": "application/json" },
-  });
+  );
 
   if (res.status === OFFLINE_STATUS) {
     throw new Error(
