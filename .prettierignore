@@ -1,3 +1,7 @@
 # Must stay byte-for-byte the web app's published schedule page
 # (src/web/pages/schedule-html.ts).
 native/core/schedule_template.html
+
+# Copied from ../timer/src/tsx-class (compiler/README.md): kept as there, so
+# it can be diffed against timer.
+compiler/

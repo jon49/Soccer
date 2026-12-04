@@ -21,7 +21,11 @@ Use it at <https://soccer.jnyman.com>.
 
 It's an offline-first progressive web app. Its pages render in the browser
 from IndexedDB and sync with the server, an [ImageBase](https://github.com/jon49/Imagebase) instance of its own, and a
-small service worker keeps it working offline. The app layer is shared with [weight](https://github.com/jon49/WeightTracker) through
+small service worker keeps it working offline. The pages are typed `.tsx`
+class components, compiled into templates and bindings by the compiler in
+[`compiler/`](compiler/README.md), from
+[timer](https://github.com/jon49/timer/tree/master/src/tsx-class). The rest
+of the app layer is shared with [weight](https://github.com/jon49/WeightTracker) through
 `@jon49/web` and `@jon49/sw`.
 
 [`native/`](native/README.md) is a second client, written in V for Linux
@@ -30,8 +34,8 @@ server, so the web and native clients share data.
 
 ## Development
 
-The sibling repos `../ImageBase`, `../jon49-web`, `../jon49-sw` and
-`../html-template-tag-async` need to be checked out next to this one.
+The sibling repos `../ImageBase`, `../jon49-web` and `../jon49-sw` need to
+be checked out next to this one.
 
 ```sh
 npm install

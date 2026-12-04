@@ -1,5 +1,5 @@
 // @ts-check
-import { dispatch } from "@jon49/web/app/action.js";
+import { run } from "../../app/runtime.js";
 
 // Match page: tap a player to select them, then tap where they go. A field
 // position queues a bench player for it (or moves a field player there); a
@@ -10,13 +10,18 @@ import { dispatch } from "@jon49/web/app/action.js";
 // Holding a score takes a point back (with the Goal stat on, from the next
 // player tapped).
 //
-// `_load=matchSelect` on the play view: listens while it's on the page.
+// `matchSelect(view)` when the play view (play.page.tsx) is on the page:
+// listens until the function it returns is called.
+
+/**
+ * The play view, whose handlers the taps run.
+ * @typedef {import("./play.page.js").default} PlayView
+ */
 
 /** @type {HTMLElement | null} */
 let selected = null;
-// The play view, whose actions (match.page.ts) the taps run.
-/** @type {HTMLElement | null} */
-let root = null;
+/** @type {PlayView | null} */
+let view = null;
 
 function clear() {
   selected?.classList.remove("is-selected");
@@ -35,10 +40,7 @@ function selectedQueued() {
 // "Swap 3" swaps every queued player on; with one of them selected it reads
 // "Swap" and swaps just them.
 function swapLabel() {
-  let button = document.querySelector(".swap-all");
-  if (!(button instanceof HTMLElement)) return;
-  button.dataset.label ??= button.textContent ?? "";
-  button.textContent = selectedQueued() ? "Swap" : button.dataset.label;
+  view?.setQueuedSelected(!!selectedQueued());
 }
 
 /**
@@ -58,7 +60,7 @@ function select(el) {
  */
 function post(handler, params) {
   clear();
-  if (root) dispatch(handler, root, params);
+  if (view) run(view, handler, params);
 }
 
 /**
@@ -172,7 +174,8 @@ function onKeyDown(e) {
 
 // Swallow the click that ends a hold, before it submits or selects anything.
 // With a queued player selected, the Swap button swaps just them, in place of
-// its own swapAll.
+// its own swapAll. On window, so it runs before the handlers' listener on
+// document (app/runtime.ts).
 /** @param {MouseEvent} e */
 function onClickCapture(e) {
   let queued = selectedQueued();
@@ -289,33 +292,32 @@ function onClick(e) {
   }
 }
 
-/** @type {[string, (e: any) => void, boolean?][]} */
+/** @type {[string, (e: any) => void][]} */
 const listeners = [
   ["pointerdown", onPointerDown],
   ["pointermove", onPointerMove],
   ["pointerup", cancelHold],
   ["pointercancel", cancelHold],
   ["keydown", onKeyDown],
-  ["click", onClickCapture, true],
   ["contextmenu", onContextMenu],
   ["click", onClick],
   ["app:done", afterAction],
   ["app:refresh", afterAction],
 ];
 
-/** @param {{ el: HTMLElement }} ctx */
-export function matchSelect({ el }) {
-  root = el;
+/** @param {PlayView} playView */
+export function matchSelect(playView) {
+  view = playView;
   try {
     showBench(localStorage.getItem(BENCH_HIDDEN_KEY) === "1");
   } catch {}
-  for (let [type, f, capture] of listeners) document.addEventListener(type, f, capture);
-  return {
-    disconnectedCallback() {
-      for (let [type, f, capture] of listeners) document.removeEventListener(type, f, capture);
-      cancelHold();
-      if (root === el) root = null;
-      selected = null;
-    },
+  window.addEventListener("click", onClickCapture, true);
+  for (let [type, f] of listeners) document.addEventListener(type, f);
+  return () => {
+    window.removeEventListener("click", onClickCapture, true);
+    for (let [type, f] of listeners) document.removeEventListener(type, f);
+    cancelHold();
+    if (view === playView) view = null;
+    selected = null;
   };
 }

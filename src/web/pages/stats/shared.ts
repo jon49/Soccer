@@ -1,10 +1,9 @@
 import type { TeamId } from "../../data/db.js";
 import type { PlayersShown } from "../../data/utils.js";
 import { playedInOrder } from "./stats-logic.js";
-import html from "html-template-tag-stream";
 import { teamGet, gameStatesGet } from "../../data/repo-team.js";
 import { playerGameAllGet } from "../../data/repo-player-game.js";
-import { DbCache, formatShortDate, playersShown } from "../../data/utils.js";
+import { DbCache, playersShown } from "../../data/utils.js";
 import { validateObject } from "promise-validation";
 import { queryTeamIdValidator } from "../../data/validators.js";
 
@@ -107,11 +106,6 @@ export class StatsView {
     let { teamId } = await validateObject(query, queryTeamIdValidator);
     return new StatsView(teamId, playersShownQuery(query));
   }
-}
-
-// A per-game column's header: the date over the opponent.
-export function gameColumnHeader({ game }: { game: { date: string; opponent?: string } }) {
-  return html`<th class=game-column><span>${formatShortDate(game.date)}</span> <small>${game.opponent}</small></th>`;
 }
 
 // Subs and inactive players are left out of the tables unless the query asks

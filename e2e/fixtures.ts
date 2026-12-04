@@ -98,7 +98,7 @@ export class Coach {
     if (path.startsWith("/web/")) await this.page.locator("#main > *").first().waitFor();
   }
 
-  // Runs `tap`, then waits for the page's `action` (src/web/app/action.ts)
+  // Runs `tap`, then waits for the page's handler `action` (src/web/app/runtime.ts)
   // to finish. Returns the toasts it showed, and whether it failed.
   async tap(action: string, tap: () => Promise<void>): Promise<ActionResult> {
     let done = this.page.evaluate(

@@ -20,9 +20,10 @@
     "noFallthroughCasesInSwitch": true,
 
     "outDir": "./temp/sw",
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "jsx": "preserve"
   },
   "compileOnSave": true,
-  "include": ["src/**/*.ts", "src/**/*.js", "src/sw/js/lib/db.min.js"],
+  "include": ["src/**/*.ts", "src/**/*.tsx", "src/**/*.js", "compiler/jsx.d.ts"],
   "exclude": ["node_modules", "src/**/*spec.ts"]
 }

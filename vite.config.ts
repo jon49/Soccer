@@ -12,17 +12,25 @@
 // - The service worker, /web/sw.js, is built last, as a classic script (the
 //   browsers that already have the app registered it as one), with the list
 //   of every file the build emitted to keep offline.
+// - The pages are .tsx class components, compiled (compiler/, from
+//   ../timer/src/tsx-class) into templates and bindings before Vite strips
+//   their types. src/web/app/runtime.ts is what the compiled code calls.
 import path from "node:path";
 import { defineConfig } from "vite";
 import { appConfig } from "@jon49/sw/vite.js";
+// @ts-ignore: the compiler is plain JavaScript.
+import { tsxClass } from "./compiler/vite-plugin.js";
 
-export default defineConfig(
-  appConfig({
-    name: "soccer",
-    root: path.resolve(import.meta.dirname, "src"),
-    outDir: path.resolve(import.meta.dirname, "deploy"),
-    port: 8009,
-    api: process.env.SOCCER_API ?? "http://localhost:4000",
-    linked: ["apple-touch-icon.png"],
-  }),
-);
+let app = appConfig({
+  name: "soccer",
+  root: path.resolve(import.meta.dirname, "src"),
+  outDir: path.resolve(import.meta.dirname, "deploy"),
+  port: 8009,
+  api: process.env.SOCCER_API ?? "http://localhost:4000",
+  linked: ["apple-touch-icon.png"],
+});
+
+export default defineConfig({
+  ...app,
+  plugins: [tsxClass({ runtime: "web/app/runtime.ts" }), ...app.plugins],
+});

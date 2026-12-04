@@ -49,7 +49,7 @@ class PhoneCoach extends Coach {
 }
 
 // In each page: background auto-sync off (as in the e2e tests), and for every
-// action (src/web/app/action.ts), when the tap was, when the action started
+// handler (src/web/app/runtime.ts), when the tap was, when the handler started
 // and finished (drawing what it changed), and the next frame after. Times are
 // ms on the page's clock.
 function probe() {

@@ -1,6 +1,6 @@
 import { installDevice } from "./install-device.js";
 
-// The Install page (pages/install.page.ts): opens and puts first the how-to
+// The Install page (pages/install.page.tsx): opens and puts first the how-to
 // for this device, and, where the browser offers one (Chrome, Edge), shows a
 // button for its own install prompt. In the installed app, app.css shows a
 // note saying so; an iPhone's older home-screen apps only say so through

@@ -1,6 +1,4 @@
 import type {
-  InPlayPlayer,
-  OnDeckPlayer,
   PlayerGame,
   PlayerGameStatus,
   PlayerStatus,
@@ -18,7 +16,6 @@ import {
   isOutPlayer,
 } from "./state-logic.js";
 import { fairShareRatio, staleAfterMs } from "./player-state-logic.js";
-import html from "html-template-tag-stream";
 import {
   playerGameAllGet,
   playerGameSave,
@@ -26,23 +23,12 @@ import {
   statsGetAll,
 } from "../../data/repo-player-game.js";
 import { teamGet, getGameNotes, gameStateGet } from "../../data/repo-team.js";
-import { DbCache, when } from "../../data/utils.js";
+import { DbCache } from "../../data/utils.js";
 import { required } from "../../data/validation.js";
 import { queryTeamIdGameIdValidator } from "../../data/validators.js";
 import { validateObject } from "promise-validation";
 
 export { GameTimeCalculator, isInPlayPlayer, isOnDeckPlayer, isOutPlayer };
-
-// Follows a sub's name wherever a match shows it.
-export function subMark(player: TeamPlayer) {
-  return when(
-    player.sub,
-    () =>
-      html`
-        <small class="sub-mark">sub</small>
-      `,
-  );
-}
 
 export class PlayerGameTimeCalculator extends PlayerGameTimeCalculatorBase {
   async save(teamId: TeamId) {
@@ -251,66 +237,8 @@ export class PlayerStateView {
     });
   }
 
-  // game-timer.js data for shading a player by how far past their fair share
-  // they are: fully shaded once ahead by a whole stint (the team's stale
-  // limit, or the default when that highlight is off).
-  async fairShareAttrs() {
-    let [fairShare, staleAfter] = await Promise.all([this.fairShare(), this.staleAfterMs()]);
-    let scale = staleAfter ?? DEFAULT_STALE_AFTER_MINUTES * 60 * 1000;
-    return `data-fair-share="${fairShare}" data-shade-scale="${scale}"`;
-  }
-
   static async create(query: any) {
     let { teamId, gameId } = await validateObject(query, queryTeamIdGameIdValidator);
     return new PlayerStateView(teamId, gameId);
   }
-}
-
-export async function* positionPlayersView(
-  state: PlayerStateView,
-  playerView: (
-    o: PlayerViewProps,
-  ) => Promise<AsyncGenerator<any, void, unknown>> | AsyncGenerator<any, void, unknown>,
-  { gridItemWidth }: { gridItemWidth?: string } = {},
-) {
-  let [inPlayPlayers, onDeckPlayers, { positions }] = await Promise.all([
-    state.inPlayPlayers(),
-    state.onDeckPlayers(),
-    state.positions(),
-  ]);
-
-  let positionIndex = 0;
-  for (let position of positions) {
-    let count = 0;
-    yield html`<div ${when(gridItemWidth, () => html`style="--grid-item-width: $${gridItemWidth};"`)}  class="grid grid-center pb-1">`;
-    yield position.map((_, index) => {
-      let player = inPlayPlayers.find((x) => positionIndex === x.status.position);
-      let playerOnDeck = onDeckPlayers.find((x) => positionIndex === x.status.targetPosition);
-      let row = playerView({
-        player,
-        playerOnDeck,
-        rowIndex: count,
-        position,
-        columnIndex: index,
-        positionIndex,
-        positionName: position[index],
-        state,
-      });
-      count++;
-      positionIndex++;
-      return row;
-    });
-    yield html`</div>`;
-  }
-}
-
-interface PlayerViewProps {
-  rowIndex: number;
-  player: GamePlayerStatusView<InPlayPlayer> | undefined;
-  playerOnDeck: GamePlayerStatusView<OnDeckPlayer> | undefined;
-  columnIndex: number;
-  position: string[];
-  positionIndex: number;
-  positionName: string;
-  state: PlayerStateView;
 }

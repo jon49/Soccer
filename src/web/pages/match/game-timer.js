@@ -23,7 +23,9 @@ class Timer {
       requestAnimationFrame(() => {
         let currentTime = +new Date();
         for (let instance of m) {
-          instance.update(currentTime);
+          // Gone from the page: drawn again, or the page left.
+          if (instance.el.isConnected) instance.update(currentTime);
+          else m.delete(instance);
         }
       });
     }, time);
@@ -204,10 +206,6 @@ class GameTimer {
     this.update(Date.now());
   }
 
-  disconnectedCallback() {
-    timer.remove(this);
-  }
-
   /**
    * @param {number} currentTime
    */
@@ -253,7 +251,19 @@ class GameTimer {
   }
 }
 
-// `_load=gameTimer`: a clock that runs from its data-start and data-total,
-// until it leaves the page.
-/** @param {{ el: HTMLElement }} ctx */
-export const gameTimer = ({ el }) => new GameTimer(el);
+/** @type {WeakMap<HTMLElement, GameTimer>} */
+let timers = new WeakMap();
+
+// Each `[data-timer]` in `root` is a clock that runs from its data-start and
+// data-total, until it leaves the page. Call it again after the page changes
+// them, to show the change now rather than on the next tick.
+/** @param {ParentNode} root */
+export function syncTimers(root) {
+  let now = Date.now();
+  for (let el of root.querySelectorAll("[data-timer]")) {
+    if (!(el instanceof HTMLElement)) continue;
+    let instance = timers.get(el);
+    if (instance) instance.update(now);
+    else timers.set(el, new GameTimer(el));
+  }
+}
