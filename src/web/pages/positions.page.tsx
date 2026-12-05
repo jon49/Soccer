@@ -7,7 +7,7 @@ import { positionGetAll, positionsSave } from "../data/repo-player-game.js";
 import { createArrayOf, createString25, maybe } from "../data/validation.js";
 import { queryTeamIdValidator } from "../data/validators.js";
 import { validateObject } from "promise-validation";
-import { setupGuide, SetupGuide, type Guide } from "./_help.js";
+import { setupGuide, SetupGuide, type Guide, Help } from "./_help.js";
 import { teamNav } from "./_shared-views.js";
 import { formationName, formationSvg } from "./_formations.js";
 
@@ -123,36 +123,23 @@ export default class Positions extends Page<Props> {
 
         <SetupGuide page="formation" guide={this.props.guide} bind={(x) => (this.guide = x)} />
 
-        <div id="pageHelp" class="help-popover" popover="" aria-labelledby="pageHelpTitle">
-          <div class="help-popover-head">
-            <h2 id="pageHelpTitle">How this page works</h2>
-            <button
-              type="button"
-              class="condense-padding"
-              popovertarget="pageHelp"
-              popovertargetaction="hide"
-            >
-              Close
-            </button>
-          </div>
-          <div class="help-body">
-            <p>
-              The formation is the positions your players fill on the field. In a match, the field
-              is laid out the same way, and you tap a position to put a player there.
-            </p>
-            <p>
-              The quickest start is a template: tap <em>Use a template</em>, choose how many players
-              are on the field at once (4, 7, 9 or 11), and pick a shape.
-            </p>
-            <p>
-              Each row of the grid is a line on the field, from the forwards at the top down to the
-              goalkeeper. <em>+</em> and <em>&minus;</em> add or remove a position in a row, and{" "}
-              <em>+ Row</em> adds a row above or below. Type in a box to rename a position; each
-              name must be different.
-            </p>
-            <p>The formation belongs to the team, so every game uses it.</p>
-          </div>
-        </div>
+        <Help>
+          <p>
+            The formation is the positions your players fill on the field. In a match, the field is
+            laid out the same way, and you tap a position to put a player there.
+          </p>
+          <p>
+            The quickest start is a template: tap <em>Use a template</em>, choose how many players
+            are on the field at once (4, 7, 9 or 11), and pick a shape.
+          </p>
+          <p>
+            Each row of the grid is a line on the field, from the forwards at the top down to the
+            goalkeeper. <em>+</em> and <em>&minus;</em> add or remove a position in a row, and{" "}
+            <em>+ Row</em> adds a row above or below. Type in a box to rename a position; each name
+            must be different.
+          </p>
+          <p>The formation belongs to the team, so every game uses it.</p>
+        </Help>
 
         <p>
           <a

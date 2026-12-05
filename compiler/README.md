@@ -2,12 +2,12 @@
 
 The `.tsx` class-component compiler from
 [`../timer/src/tsx-class`](https://github.com/jon49/timer/tree/master/src/tsx-class/compiler)
-(copied at timer commit `0306210`). Its README there explains what a component
+(copied at timer commit `929b332`). Its README there explains what a component
 is and what each piece of markup compiles to.
 
 - `compile.js`: reads a `.tsx` file with TypeScript's parser and rewrites each
   class component's `render()` into a `<template>` and a spec of bindings.
-  Unchanged from timer.
+  The same as timer's.
 - `vite-plugin.js`: runs it before Vite's own TSX transform. Unchanged.
   `vite.config.ts` points it at the runtime, `src/web/app/runtime.ts`.
 - `print.js`: `node compiler/print.js src/web/pages/teams.page.tsx` prints

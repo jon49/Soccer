@@ -15,6 +15,13 @@ declare namespace JSX {
     interface ElementAttributesProperty {
         props: {}
     }
+    // The markup between a component's tags is its `children` prop, which a
+    // component that takes some declares as `children?: JSX.Children` and
+    // shows with `{this.props.children}`.
+    interface ElementChildrenAttribute {
+        children: {}
+    }
+    type Children = unknown
 
     interface IntrinsicAttributes {
         // Which item of a list.map(...) an element or component is.
@@ -46,6 +53,7 @@ declare namespace JSX {
         // The field to put the element in: `ref={this.clock}`, with
         // `clock!: HTMLButtonElement`.
         ref?: E
+        children?: unknown
         // Which item of a list.map(...) the element is.
         key?: unknown
         class?: string | null

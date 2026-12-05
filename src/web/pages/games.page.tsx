@@ -21,7 +21,7 @@ import {
 } from "../data/validation.js";
 import { queryTeamIdValidator } from "../data/validators.js";
 import { validateObject } from "promise-validation";
-import { setupGuide, SetupGuide, type Guide } from "./_help.js";
+import { setupGuide, SetupGuide, type Guide, Help } from "./_help.js";
 import { teamNav } from "./_shared-views.js";
 
 // A game sinks to the bottom of the list a day after it's played — games on
@@ -185,36 +185,23 @@ export default class Games extends Page<Props> {
 
         <SetupGuide page="game" guide={this.props.guide} bind={(x) => (this.guide = x)} />
 
-        <div id="pageHelp" class="help-popover" popover="" aria-labelledby="pageHelpTitle">
-          <div class="help-popover-head">
-            <h2 id="pageHelpTitle">How this page works</h2>
-            <button
-              type="button"
-              class="condense-padding"
-              popovertarget="pageHelp"
-              popovertargetaction="hide"
-            >
-              Close
-            </button>
-          </div>
-          <div class="help-body">
-            <p>
-              Add each game on your schedule with the form at the bottom. Tap a game to open it,
-              then <strong>Open match</strong> to run it from the sideline. <em>Edit</em> on a card
-              changes its date, opponent or place.
-            </p>
-            <p>
-              The soonest game is marked <strong>Next</strong>. A game moves to the bottom of the
-              list the day after it's played, and its card shows the final score.
-            </p>
-            <p>
-              <strong>Publish Schedule</strong> makes a web page of your games and scores that
-              families can open without the app. You need to be logged in. The link stays the same,
-              and the page is updated each time a game ends; tap <em>Republish</em> after other
-              changes.
-            </p>
-          </div>
-        </div>
+        <Help>
+          <p>
+            Add each game on your schedule with the form at the bottom. Tap a game to open it, then{" "}
+            <strong>Open match</strong> to run it from the sideline. <em>Edit</em> on a card changes
+            its date, opponent or place.
+          </p>
+          <p>
+            The soonest game is marked <strong>Next</strong>. A game moves to the bottom of the list
+            the day after it's played, and its card shows the final score.
+          </p>
+          <p>
+            <strong>Publish Schedule</strong> makes a web page of your games and scores that
+            families can open without the app. You need to be logged in. The link stays the same,
+            and the page is updated each time a game ends; tap <em>Republish</em> after other
+            changes.
+          </p>
+        </Help>
 
         <div id="schedule-share">
           <form onsubmit={this.publishSchedule}>

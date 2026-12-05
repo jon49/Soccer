@@ -28,6 +28,10 @@
 //   hold another list, a ref, or a handler that uses the item.
 // - On a component, an `onSomething={fn}` prop updates this component after
 //   `fn` runs. Props are read once, when the component is made.
+// - `<Box>content</Box>`: the content is this component's markup, shown where
+//   Box's render() puts `{this.props.children}` (once, outside any block). Its
+//   bindings and handlers are this component's, and update with it. It can't
+//   hold a ref.
 // - render() only returns JSX. Its root is one element, or a <>fragment</> if
 //   the component is only ever mounted (`mount(document.body, App)`).
 // - Code run from the markup updates the component afterwards; anything else
@@ -113,16 +117,24 @@ class Module {
     // adds the methods its inline handlers become.
     component(render, ret, edits) {
         this.methods = []
+        this.slot = false
         let jsx = unparen(ret.expression)
         let nodes = ts.isJsxFragment(jsx) ? this.children(jsx) : [this.element(jsx)]
-        let f = this.fragment(nodes, null)
-        this.use("Bound", f.host ? "fill" : "clone")
-
         let indent = indentOf(this.sf.text, render.getStart(this.sf))
         let inner = indent + "    "
-        let lines = [f.host ? `let $root = $host, $x = fill($host, $t${f.t})` : `let [$root, $x] = clone($t${f.t})`]
-        lines.push(...f.refs)
-        lines.push(`this.$bound = new Bound(this, $root, $x, $b${f.b})`, "$root.app = this", "this.update()", "return $root")
+        let f = { host: false }, lines
+        if (nodes.length === 1 && nodes[0].type === "element" && nodes[0].component) {
+            // A component that wraps another: its root is the other's, and
+            // what it updates is the content it gave it.
+            this.use("contentOf")
+            lines = [`let $c = ${this.create(nodes[0], null)}`, "$c.$outer = this", "this.$bound = contentOf($c)", "return $c.render()"]
+        } else {
+            f = this.fragment(nodes, null)
+            this.use("Bound", f.host ? "fill" : "clone")
+            lines = [f.host ? `let $root = $host, $x = fill($host, $t${f.t})` : `let [$root, $x] = clone($t${f.t})`]
+            lines.push(...f.refs)
+            lines.push(`this.$bound = new Bound(this, $root, $x, $b${f.b})`, "$root.app = this", "this.update()", "return $root")
+        }
         let body = `{\n${lines.map(l => inner + l).join("\n")}\n${indent}}`
         edits.push([render.body.getStart(this.sf), render.body.end, body])
         if (f.host) edits.push([render.parameters.pos, render.parameters.end, "$host"])
@@ -192,6 +204,7 @@ class Module {
             return [{ type: "text", value: e.text.replace(/&/g, "&amp;").replace(/</g, "&lt;") }]
         }
         if (isJsx(e)) return ts.isJsxFragment(e) ? this.children(e) : [this.element(e)]
+        if (this.text(e) === "this.props.children") return [{ type: "slot", node: e }]
         if (ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken && isJsx(unparen(e.right))) {
             return [{ type: "if", test: this.text(e.left), yes: this.side(e.right), no: null, node: e }]
         }
@@ -250,11 +263,12 @@ class Module {
         return `function (${scope?.params ?? ""}) { return ${code} }`
     }
 
-    // A template and its spec: the component's own, or a block's (in `scope`,
-    // which names a list's item and index).
-    fragment(nodes, scope) {
-        let single = nodes.length === 1 && nodes[0].type === "element" && !nodes[0].component
-        if (scope && !single) this.fail(nodes[0]?.node ?? this.sf, "a block holds one element or one component")
+    // A template and its spec: the component's own, a block's (in `scope`,
+    // which names a list's item and index), or the content of a component's
+    // tags (`many`, which can be any number of nodes).
+    fragment(nodes, scope, many = false) {
+        let single = !many && nodes.length === 1 && nodes[0].type === "element" && !nodes[0].component
+        if (scope && !single && !many) this.fail(nodes[0]?.node ?? this.sf, "a block holds one element or one component")
         let f = { refs: [], entries: [], scope, host: !single, named: new Set() }
         // Its template comes before those of the blocks in it.
         f.t = this.templates.push("") - 1
@@ -275,6 +289,13 @@ class Module {
                 let x = this.next("t")
                 f.entries.push(`["${x}", "data", ${this.getter(f.scope, node.code)}]`)
                 html += `<template x="${x}"></template>`
+            } else if (node.type === "slot") {
+                if (f.scope) this.fail(node.node, "{this.props.children} can't go in a block or in content")
+                if (this.slot) this.fail(node.node, "{this.props.children} goes in once")
+                this.slot = true
+                let x = this.next("s")
+                f.entries.push(`["${x}", "slot", ${this.getter(null, "this.props.children")}]`)
+                html += `<template x="${x}"></template>`
             } else if (node.type === "element" && node.component) {
                 let x = this.next("c")
                 f.entries.push(`["${x}", "child", ${this.make([node], f.scope)}]`)
@@ -293,7 +314,7 @@ class Module {
                 let x = this.next("b")
                 this.use("each")
                 let params = node.index ? `${node.pattern}, ${node.index}` : node.pattern
-                let scope = { params, each: true, names: new Set(params.match(/[A-Za-z_$][\w$]*/g)) }
+                let scope = { params, each: true, content: f.scope?.content, names: new Set(params.match(/[A-Za-z_$][\w$]*/g)) }
                 let key = node.key ? this.getter(scope, node.key) : "null"
                 f.entries.push(`["${x}", each(${this.getter(f.scope, node.list)}, ${key}, ${this.make(node.children, scope)})]`)
                 html += `<template x="${x}"></template>`
@@ -304,11 +325,14 @@ class Module {
 
     html(f, node, isRoot) {
         let ref = node.attrs.find(a => a.kind === "ref")
-        if (ref && f.scope) this.fail(node.node, "a ref can't go in a block")
+        if (ref && f.scope) this.fail(node.node, f.scope.content ? "a ref can't go in a component's content" : "a ref can't go in a block")
         let soleText = node.children.length === 1 && node.children[0].type === "expr"
         let dynamic = soleText || node.attrs.some(a => a.kind === "dynamic")
+        // In a component's content, an element with a handler names the
+        // component it belongs to, which isn't the one it's in.
+        let owned = f.scope?.content && node.attrs.some(a => a.kind === "event")
         let x = isRoot ? "" : null
-        if (!isRoot && (ref || dynamic)) {
+        if (!isRoot && (ref || dynamic || owned)) {
             // Named by its ref, else its name attribute, else a number.
             let named = node.attrs.find(a => a.kind === "static" && a.name === "name")?.value
             x = ref ? ref.name
@@ -317,6 +341,7 @@ class Module {
             f.named.add(x)
         }
         if (ref) f.refs.push(`${ref.code} = ${isRoot ? "$root" : `$x.${x}`}`)
+        if (owned) f.entries.push(`["${x}", "owner"]`)
 
         let attrs = []
         if (x) attrs.push(`x="${x}"`)
@@ -362,21 +387,28 @@ class Module {
     make(nodes, scope) {
         if (!nodes) return "undefined"
         if (nodes.length === 1 && nodes[0].type === "element" && nodes[0].component) {
-            let node = nodes[0]
-            let props = []
-            for (let a of node.attrs) {
-                if (a.kind === "static") props.push(`${key(a.name)}: ${JSON.stringify(a.value)}`)
-                else if (/^on[A-Z]/.test(a.name)) {
-                    this.use("after")
-                    props.push(`${key(a.name)}: after(${a.code}, this)`)
-                } else props.push(a.name === a.code ? a.name : `${key(a.name)}: ${a.code}`)
-            }
-            if (node.children.length) this.fail(node.node, `<${node.tag}> can't hold content`)
-            let call = `new ${node.tag}(${props.length ? `{ ${props.join(", ")} }` : "{}"}).render()`
-            return `function (${scope?.params ?? ""}) { return ${call} }`
+            return `function (${scope?.params ?? ""}) { return ${this.create(nodes[0], scope)} }`
         }
         let f = this.fragment(nodes, scope ?? { params: "", names: new Set() })
         return `{ t: $t${f.t}, b: $b${f.b} }`
+    }
+
+    // `new Component({ ...props })`, its content among them.
+    create(node, scope) {
+        let props = []
+        for (let a of node.attrs) {
+            if (a.kind === "static") props.push(`${key(a.name)}: ${JSON.stringify(a.value)}`)
+            else if (/^on[A-Z]/.test(a.name)) {
+                this.use("after")
+                props.push(`${key(a.name)}: after(${a.code}, this)`)
+            } else props.push(a.name === a.code ? a.name : `${key(a.name)}: ${a.code}`)
+        }
+        if (node.children.some(x => x.value !== lineBreak)) {
+            let c = this.fragment(node.children, { params: scope?.params ?? "", names: scope?.names ?? new Set(), each: scope?.each, content: true }, true)
+            this.use("Content")
+            props.push(`children: new Content(this, $t${c.t}, $b${c.b}${scope?.params ? `, ${scope.params}` : ""})`)
+        }
+        return `new ${node.tag}(${props.length ? `{ ${props.join(", ")} }` : "{}"})`
     }
 }
 

@@ -1,5 +1,6 @@
 import type { Game, Team } from "../data/db.js";
 import { Page } from "../app/page.js";
+import { Component } from "../app/runtime.js";
 import { formData } from "../app/form.js";
 import * as globalDb from "../data/global-model.js";
 import { isSharedTeamId, teamGetAll, teamsCreate } from "../data/repo-team.js";
@@ -7,7 +8,7 @@ import { formatGameDate, formatGameTime, todayDateString } from "../data/utils.j
 import { dataTeamNameYearValidator } from "../data/validators.js";
 import { validateObject } from "promise-validation";
 import type { SetupStep } from "./setup-guide-logic.js";
-import { nextSetupStepFor } from "./_help.js";
+import { nextSetupStepFor, Help } from "./_help.js";
 import { teamsNav } from "./_shared-views.js";
 
 // A team's card: its soonest game today or later, and its next setup step.
@@ -30,6 +31,18 @@ interface Props {
   // Every team, inactive ones too.
   total: number;
   loggedIn: boolean;
+}
+
+// For a coach who isn't logged in: what logging in is for.
+class LoginTip extends Component {
+  render() {
+    return (
+      <p>
+        <a href="/login">Log in</a> to back your teams up, use them on your other devices, or share
+        a team with another coach. Got an invite link from a coach? Open it to join their team.
+      </p>
+    );
+  }
 }
 
 export default class Teams extends Page<Props> {
@@ -77,41 +90,21 @@ export default class Teams extends Page<Props> {
         <h2>Teams</h2>
 
         {this.total > 0 && (
-          <div id="pageHelp" class="help-popover" popover="" aria-labelledby="pageHelpTitle">
-            <div class="help-popover-head">
-              <h2 id="pageHelpTitle">How this page works</h2>
-              <button
-                type="button"
-                class="condense-padding"
-                popovertarget="pageHelp"
-                popovertargetaction="hide"
-              >
-                Close
-              </button>
-            </div>
-            <div class="help-body">
-              <p>
-                Each team keeps its own players, formation, games and stats. Tap a team's name to
-                open it; its pages are in the tabs along the top: Players, Games, Stats and
-                Formation.
-              </p>
-              <p>
-                A team that isn't finished setting up shows its next step. Tap{" "}
-                <strong>Games</strong> on a card to go straight to its schedule.
-              </p>
-              <p>
-                Teams set to Inactive (on the team's Players page) are hidden here until you tap{" "}
-                <em>Show all teams</em>.
-              </p>
-              {!this.props.loggedIn && (
-                <p>
-                  <a href="/login">Log in</a> to back your teams up, use them on your other devices,
-                  or share a team with another coach. Got an invite link from a coach? Open it to
-                  join their team.
-                </p>
-              )}
-            </div>
-          </div>
+          <Help>
+            <p>
+              Each team keeps its own players, formation, games and stats. Tap a team's name to open
+              it; its pages are in the tabs along the top: Players, Games, Stats and Formation.
+            </p>
+            <p>
+              A team that isn't finished setting up shows its next step. Tap <strong>Games</strong>{" "}
+              on a card to go straight to its schedule.
+            </p>
+            <p>
+              Teams set to Inactive (on the team's Players page) are hidden here until you tap{" "}
+              <em>Show all teams</em>.
+            </p>
+            {!this.props.loggedIn && <LoginTip />}
+          </Help>
         )}
 
         <ul id="teams" class="team-list">
@@ -177,13 +170,7 @@ export default class Teams extends Page<Props> {
               The app walks you through each step. Everything is saved on this device and works
               without a connection.
             </p>
-            {!this.props.loggedIn && (
-              <p>
-                <a href="/login">Log in</a> to back your teams up, use them on your other devices,
-                or share a team with another coach. Got an invite link from a coach? Open it to join
-                their team.
-              </p>
-            )}
+            {!this.props.loggedIn && <LoginTip />}
           </section>
         )}
 

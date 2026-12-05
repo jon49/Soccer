@@ -10,7 +10,7 @@ import {
   dataTeamNameYearActiveValidator,
   queryTeamIdValidator,
 } from "../data/validators.js";
-import { setupGuide, SetupGuide, type Guide } from "./_help.js";
+import { setupGuide, SetupGuide, type Guide, Help } from "./_help.js";
 import { teamNav } from "./_shared-views.js";
 
 // Tapping a player's status button moves them on to the next status.
@@ -147,49 +147,36 @@ export default class Players extends Page<Props> {
 
         <SetupGuide page="players" guide={this.props.guide} bind={(x) => (this.guide = x)} />
 
-        <div id="pageHelp" class="help-popover" popover="" aria-labelledby="pageHelpTitle">
-          <div class="help-popover-head">
-            <h2 id="pageHelpTitle">How this page works</h2>
-            <button
-              type="button"
-              class="condense-padding"
-              popovertarget="pageHelp"
-              popovertargetaction="hide"
-            >
-              Close
-            </button>
-          </div>
-          <div class="help-body">
-            <p>
-              <strong>Team Settings</strong> change as you type. Set a team you no longer coach to{" "}
-              <em>Inactive</em> to hide it from the Teams list.
-            </p>
-            <p>
-              <strong>Players:</strong> type a name and tap <em>Add</em>. A jersey number is
-              optional; edit a name or number any time and it saves on its own.
-            </p>
-            <p>
-              The button beside a player changes what they are. Tap it to move on to the next one:
-            </p>
-            <ul>
-              <li>
-                <strong>Active</strong>: on the roster, in every game, and counted in the total.
-              </li>
-              <li>
-                <strong>Inactive</strong>: left out of games, like a player who has left the team.
-                Their stats are kept.
-              </li>
-              <li>
-                <strong>Sub</strong>: a fill-in who plays in games, marked <em>sub</em>, but isn't
-                counted in the total.
-              </li>
-            </ul>
-            <p>
-              <strong>Share</strong> lets another coach or parent help run the team from their own
-              phone.
-            </p>
-          </div>
-        </div>
+        <Help>
+          <p>
+            <strong>Team Settings</strong> change as you type. Set a team you no longer coach to{" "}
+            <em>Inactive</em> to hide it from the Teams list.
+          </p>
+          <p>
+            <strong>Players:</strong> type a name and tap <em>Add</em>. A jersey number is optional;
+            edit a name or number any time and it saves on its own.
+          </p>
+          <p>
+            The button beside a player changes what they are. Tap it to move on to the next one:
+          </p>
+          <ul>
+            <li>
+              <strong>Active</strong>: on the roster, in every game, and counted in the total.
+            </li>
+            <li>
+              <strong>Inactive</strong>: left out of games, like a player who has left the team.
+              Their stats are kept.
+            </li>
+            <li>
+              <strong>Sub</strong>: a fill-in who plays in games, marked <em>sub</em>, but isn't
+              counted in the total.
+            </li>
+          </ul>
+          <p>
+            <strong>Share</strong> lets another coach or parent help run the team from their own
+            phone.
+          </p>
+        </Help>
 
         <nav>
           <ul>

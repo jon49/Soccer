@@ -1,16 +1,5 @@
 // The Getting started guide, on a team's pages until its first game is
-// started. Each page's "How this page works" is a popover in its own markup,
-// opened by the ? in the header (app/layout.tsx), or after End on the match
-// screen; app.css hides the header's ? on pages without one:
-//
-//   <div id="pageHelp" class="help-popover" popover="" aria-labelledby="pageHelpTitle">
-//     <div class="help-popover-head">
-//       <h2 id="pageHelpTitle">How this page works</h2>
-//       <button type="button" class="condense-padding" popovertarget="pageHelp"
-//         popovertargetaction="hide">Close</button>
-//     </div>
-//     <div class="help-body">...</div>
-//   </div>
+// started, and each page's "How this page works".
 import type { Team } from "../data/db.js";
 import { settings } from "../data/global-model.js";
 import { positionGetAll } from "../data/repo-player-game.js";
@@ -140,6 +129,30 @@ export class SetupGuide extends Component<Props> {
           </ol>
         )}
       </section>
+    );
+  }
+}
+
+// A page's "How this page works": a popover, opened by the ? in the header
+// (app/layout.tsx), or after End on the match screen. app.css hides the
+// header's ? on pages without one. Tapping outside it or Close shuts it.
+export class Help extends Component<{ title?: string; children?: JSX.Children }> {
+  render() {
+    return (
+      <div id="pageHelp" class="help-popover" popover="" aria-labelledby="pageHelpTitle">
+        <div class="help-popover-head">
+          <h2 id="pageHelpTitle">{this.props.title ?? "How this page works"}</h2>
+          <button
+            type="button"
+            class="condense-padding"
+            popovertarget="pageHelp"
+            popovertargetaction="hide"
+          >
+            Close
+          </button>
+        </div>
+        <div class="help-body">{this.props.children}</div>
+      </div>
     );
   }
 }

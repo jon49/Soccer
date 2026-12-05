@@ -10,6 +10,7 @@ import { teamGet } from "../../data/repo-team.js";
 import { validateObject } from "promise-validation";
 import { queryTeamIdValidator } from "../../data/validators.js";
 import { teamNav } from "../_shared-views.js";
+import { Help } from "../_help.js";
 
 type StatTab = "timePlayed" | "percentagePlayed" | "activitiesPerformed";
 
@@ -95,46 +96,33 @@ export default class Stats extends Page<Props> {
       <>
         <h2 class="inline">{this.props.team.name}</h2>{" "}
         <a href={`/web/stats/edit?teamId=${this.props.team.id}`}>Edit</a>
-        <div id="pageHelp" class="help-popover" popover="" aria-labelledby="pageHelpTitle">
-          <div class="help-popover-head">
-            <h2 id="pageHelpTitle">How this page works</h2>
-            <button
-              type="button"
-              class="condense-padding"
-              popovertarget="pageHelp"
-              popovertargetaction="hide"
-            >
-              Close
-            </button>
-          </div>
-          <div class="help-body">
-            <p>
-              Stats add up every game the team has played, from the times and scores kept during
-              each match.
-            </p>
-            <ul>
-              <li>
-                <strong>Time played</strong>: how long each player was on the field, in total and at
-                each position.
-              </li>
-              <li>
-                <strong>% played</strong>: how much of each game a player was on the field, and
-                their average.
-              </li>
-              <li>
-                <strong>Points</strong>: goals and the other stats you count during a match.
-              </li>
-            </ul>
-            <p>
-              The tables list active players by name. <strong>Show subs</strong> and{" "}
-              <strong>Show inactive</strong> add those players after them.
-            </p>
-            <p>
-              <strong>Edit</strong> chooses which stats are counted, switches to basketball scoring,
-              and sets when a player who has been on a long time is highlighted.
-            </p>
-          </div>
-        </div>
+        <Help>
+          <p>
+            Stats add up every game the team has played, from the times and scores kept during each
+            match.
+          </p>
+          <ul>
+            <li>
+              <strong>Time played</strong>: how long each player was on the field, in total and at
+              each position.
+            </li>
+            <li>
+              <strong>% played</strong>: how much of each game a player was on the field, and their
+              average.
+            </li>
+            <li>
+              <strong>Points</strong>: goals and the other stats you count during a match.
+            </li>
+          </ul>
+          <p>
+            The tables list active players by name. <strong>Show subs</strong> and{" "}
+            <strong>Show inactive</strong> add those players after them.
+          </p>
+          <p>
+            <strong>Edit</strong> chooses which stats are counted, switches to basketball scoring,
+            and sets when a player who has been on a long time is highlighted.
+          </p>
+        </Help>
         <nav id="statTabs" class="tabs" aria-label="Stats">
           {tabs.map(([tab, label]) => (
             <a

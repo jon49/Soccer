@@ -14,6 +14,7 @@ import {
 } from "../../../data/validation.js";
 import { queryTeamIdValidator } from "../../../data/validators.js";
 import { teamNav } from "../../_shared-views.js";
+import { Help } from "../../_help.js";
 
 const statValidator = {
   id: createIdNumber("Stat ID"),
@@ -80,32 +81,19 @@ export default class StatsEdit extends Page<Props> {
       <>
         <h2>{this.props.team.name}</h2>
 
-        <div id="pageHelp" class="help-popover" popover="" aria-labelledby="pageHelpTitle">
-          <div class="help-popover-head">
-            <h2 id="pageHelpTitle">How this page works</h2>
-            <button
-              type="button"
-              class="condense-padding"
-              popovertarget="pageHelp"
-              popovertargetaction="hide"
-            >
-              Close
-            </button>
-          </div>
-          <div class="help-body">
-            <p>
-              Each stat can be renamed, and turned <em>Active</em> to count it during matches. With{" "}
-              <strong>Goal</strong> active, tapping our score in a match asks who scored.
-            </p>
-            <p>
-              <strong>Basketball Mode</strong> lets each score be worth 1, 2 or 3 points.
-            </p>
-            <p>
-              The <strong>highlight</strong> marks a player who has stayed on the field this long
-              without coming off, so nobody plays too long without a rest.
-            </p>
-          </div>
-        </div>
+        <Help>
+          <p>
+            Each stat can be renamed, and turned <em>Active</em> to count it during matches. With{" "}
+            <strong>Goal</strong> active, tapping our score in a match asks who scored.
+          </p>
+          <p>
+            <strong>Basketball Mode</strong> lets each score be worth 1, 2 or 3 points.
+          </p>
+          <p>
+            The <strong>highlight</strong> marks a player who has stayed on the field this long
+            without coming off, so nobody plays too long without a rest.
+          </p>
+        </Help>
 
         <div class="row">
           {this.props.stats.map((stat) => (

@@ -16,7 +16,7 @@ import { formatGameDate, formatGameTime } from "../../data/utils.js";
 import { createStringInfinity } from "../../data/validation.js";
 import { queryTeamIdGameIdValidator } from "../../data/validators.js";
 import { validateObject } from "promise-validation";
-import { setupGuide, SetupGuide, type Guide } from "../_help.js";
+import { setupGuide, SetupGuide, type Guide, Help } from "../_help.js";
 import { teamNav } from "../_shared-views.js";
 
 const dataNotesValidator = {
@@ -113,30 +113,17 @@ export default class Match extends Page<Props> {
 
         <SetupGuide page="play" guide={this.props.guide} />
 
-        <div id="pageHelp" class="help-popover" popover="" aria-labelledby="pageHelpTitle">
-          <div class="help-popover-head">
-            <h2 id="pageHelpTitle">How this page works</h2>
-            <button
-              type="button"
-              class="condense-padding"
-              popovertarget="pageHelp"
-              popovertargetaction="hide"
-            >
-              Close
-            </button>
-          </div>
-          <div class="help-body">
-            <p>
-              <strong>Open match</strong> is the screen you use during the game: it shows the field
-              and the bench, runs the clock, and keeps the score. It also has its own help: the ?
-              after End.
-            </p>
-            <p>
-              The score below comes from the match. <strong>Notes</strong> save as you type, for
-              anything you want to remember about the game.
-            </p>
-          </div>
-        </div>
+        <Help>
+          <p>
+            <strong>Open match</strong> is the screen you use during the game: it shows the field
+            and the bench, runs the clock, and keeps the score. It also has its own help: the ?
+            after End.
+          </p>
+          <p>
+            The score below comes from the match. <strong>Notes</strong> save as you type, for
+            anything you want to remember about the game.
+          </p>
+        </Help>
 
         <ul class="list">
           <li>
