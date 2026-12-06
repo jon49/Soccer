@@ -2,10 +2,10 @@ import { entries } from "idb-keyval";
 import * as globalDb from "../data/global-model.js";
 import { reject } from "../data/utils.js";
 import { header } from "../app/layout.js";
-import { Page } from "../app/page.js";
+import { definePage, type PageProps } from "../app/page.js";
 import { confirmed } from "../app/form.js";
 import { navigate } from "../app/router.js";
-import { deleteAccount, deleteLocalData } from "../data/account.js";
+import * as account from "../data/account.js";
 
 interface Props {
   disableAutoSyncDuringGame: boolean;
@@ -15,31 +15,27 @@ interface Props {
   unsynced: number;
 }
 
-export default class Settings extends Page<Props> {
-  loggedIn = this.props.loggedIn;
+async function load(): Promise<Props> {
+  let [{ disableAutoSyncDuringGame, hideHelp }, loggedIn, updated] = await Promise.all([
+    globalDb.settings(),
+    globalDb.isLoggedIn(),
+    globalDb.updated(),
+  ]);
+  return {
+    disableAutoSyncDuringGame: !!disableAutoSyncDuringGame,
+    hideHelp: !!hideHelp,
+    loggedIn,
+    unsynced: updated.length,
+  };
+}
 
-  static async load(): Promise<Props> {
-    let [{ disableAutoSyncDuringGame, hideHelp }, loggedIn, updated] = await Promise.all([
-      globalDb.settings(),
-      globalDb.isLoggedIn(),
-      globalDb.updated(),
-    ]);
-    return {
-      disableAutoSyncDuringGame: !!disableAutoSyncDuringGame,
-      hideHelp: !!hideHelp,
-      loggedIn,
-      unsynced: updated.length,
-    };
-  }
-
-  title() {
-    return "Settings";
-  }
+function Settings(props: PageProps<Props>) {
+  let loggedIn = props.loggedIn;
 
   // Deleting everything on this device, for a shared phone or a fresh start.
   // What it costs depends on whether the data is backed up.
-  localDataWarning() {
-    let { loggedIn, unsynced } = this.props;
+  function localDataWarning() {
+    let { loggedIn, unsynced } = props;
     let changes = `${unsynced} ${unsynced === 1 ? "change" : "changes"}`;
     return !loggedIn
       ? "You aren't logged in, so nothing here is backed up: it will be gone for good."
@@ -48,14 +44,14 @@ export default class Settings extends Page<Props> {
         : "Everything here has synced, so logging in again brings it back.";
   }
 
-  deleteLocalDataQuestion() {
-    let { loggedIn, unsynced } = this.props;
+  function deleteLocalDataQuestion() {
+    let { loggedIn, unsynced } = props;
     let undo =
       loggedIn && !unsynced ? "You can get it back by logging in." : "This can't be undone.";
     return `Delete all the data on this device? ${undo}`;
   }
 
-  async exportData() {
+  async function exportData() {
     let all = await entries();
     let data: Record<string, unknown> = {};
     for (let [k, v] of all) {
@@ -73,9 +69,9 @@ export default class Settings extends Page<Props> {
     setTimeout(() => URL.revokeObjectURL(url), 1e3);
   }
 
-  async deleteAccount(e: Event, el: HTMLElement) {
+  async function deleteAccount(e: Event, el: HTMLElement) {
     if (!confirmed(e, el)) return;
-    let status = await deleteAccount();
+    let status = await account.deleteAccount();
     if (status === 401) {
       header()?.loggedOut();
       return "Log in again, then delete your account.";
@@ -86,20 +82,20 @@ export default class Settings extends Page<Props> {
     if (status < 200 || status >= 300) {
       return reject(`Could not delete your account (status ${status}).`);
     }
-    this.loggedIn = false;
+    loggedIn = false;
     header()?.loggedOut();
     return "Your account and its data were deleted.";
   }
 
   // Then off to the Teams page, which starts over with the welcome.
-  async deleteLocalData(e: Event, el: HTMLElement) {
+  async function deleteLocalData(e: Event, el: HTMLElement) {
     if (!confirmed(e, el)) return;
-    await deleteLocalData();
+    await account.deleteLocalData();
     await navigate("/web/teams", { replace: true });
     return "Saved!";
   }
 
-  async autoSync(e: Event) {
+  async function autoSync(e: Event) {
     let current = await globalDb.settings();
     await globalDb.setSettings({
       ...current,
@@ -108,101 +104,107 @@ export default class Settings extends Page<Props> {
     return "Saved!";
   }
 
-  async help(e: Event) {
+  async function help(e: Event) {
     let current = await globalDb.settings();
     await globalDb.setSettings({ ...current, hideHelp: !(e.target as HTMLInputElement).checked });
     return "Saved!";
   }
 
-  render() {
-    return (
-      <>
-        <h2>Settings</h2>
+  return (
+    <>
+      <h2>Settings</h2>
 
-        <form class="form" onchange={this.autoSync}>
-          <div>
-            <label>
-              <input
-                type="checkbox"
-                name="disableAutoSyncDuringGame"
-                checked={this.props.disableAutoSyncDuringGame}
-              />{" "}
-              Disable auto-sync during games
-            </label>
-            <p class="muted">
-              When on, the app will not auto-sync while you are on a match page. You can still tap
-              the sync button to sync manually.
-            </p>
-          </div>
-        </form>
+      <form class="form" onchange={autoSync}>
+        <div>
+          <label>
+            <input
+              type="checkbox"
+              name="disableAutoSyncDuringGame"
+              checked={props.disableAutoSyncDuringGame}
+            />{" "}
+            Disable auto-sync during games
+          </label>
+          <p class="muted">
+            When on, the app will not auto-sync while you are on a match page. You can still tap the
+            sync button to sync manually.
+          </p>
+        </div>
+      </form>
 
-        <form class="form" onchange={this.help}>
-          <div>
-            <label>
-              <input type="checkbox" name="showHelp" checked={!this.props.hideHelp} /> Show the
-              Getting started steps
-            </label>
-            <p class="muted">
-              Shows the Getting started steps on a team until its first game. The ? at the top of a
-              page always explains that page.
-            </p>
-          </div>
-        </form>
+      <form class="form" onchange={help}>
+        <div>
+          <label>
+            <input type="checkbox" name="showHelp" checked={!props.hideHelp} /> Show the Getting
+            started steps
+          </label>
+          <p class="muted">
+            Shows the Getting started steps on a team until its first game. The ? at the top of a
+            page always explains that page.
+          </p>
+        </div>
+      </form>
 
-        <h3>Data</h3>
+      <h3>Data</h3>
+      <p>
+        <button type="button" class="nc-button" onclick={exportData}>
+          Download data as JSON
+        </button>
+      </p>
+      <p>Saves all synced app data to a JSON file on your device.</p>
+
+      <section id="localData" class="danger-zone">
+        <h3>Delete data on this device</h3>
         <p>
-          <button type="button" class="nc-button" onclick={this.exportData}>
-            Download data as JSON
-          </button>
+          Removes every team, player, game and stat from this device
+          {props.loggedIn ? " and logs it out" : ""}.{" "}
+          {props.loggedIn ? "Your account and what it has synced stay on the server." : ""}
         </p>
-        <p>Saves all synced app data to a JSON file on your device.</p>
+        <p>
+          <strong>{localDataWarning()}</strong>
+        </p>
+        <button
+          class="danger"
+          type="button"
+          data-confirm={deleteLocalDataQuestion()}
+          onclick={deleteLocalData}
+        >
+          Delete data on this device
+        </button>
+      </section>
 
-        <section id="localData" class="danger-zone">
-          <h3>Delete data on this device</h3>
+      {loggedIn ? (
+        <section id="account" class="danger-zone">
+          <h3>Delete account</h3>
           <p>
-            Removes every team, player, game and stat from this device
-            {this.props.loggedIn ? " and logs it out" : ""}.{" "}
-            {this.props.loggedIn ? "Your account and what it has synced stay on the server." : ""}
+            Permanently deletes your account and the teams, games and stats you've synced, from the
+            server and from this device. Teams you share with other coaches stay with them. This
+            can't be undone.
           </p>
           <p>
-            <strong>{this.localDataWarning()}</strong>
+            Other devices you use this app on keep their own copy of your data. They are logged out
+            the next time they sync, but the data stays on each of them until you tap{" "}
+            <em>Delete data on this device</em> there.
           </p>
           <button
             class="danger"
             type="button"
-            data-confirm={this.deleteLocalDataQuestion()}
-            onclick={this.deleteLocalData}
+            data-confirm="Delete your account and all of its data? This can't be undone. Other devices keep their copy until you remove it there."
+            onclick={deleteAccount}
           >
-            Delete data on this device
+            Delete account
           </button>
         </section>
-
-        {this.loggedIn ? (
-          <section id="account" class="danger-zone">
-            <h3>Delete account</h3>
-            <p>
-              Permanently deletes your account and the teams, games and stats you've synced, from
-              the server and from this device. Teams you share with other coaches stay with them.
-              This can't be undone.
-            </p>
-            <p>
-              Other devices you use this app on keep their own copy of your data. They are logged
-              out the next time they sync, but the data stays on each of them until you tap{" "}
-              <em>Delete data on this device</em> there.
-            </p>
-            <button
-              class="danger"
-              type="button"
-              data-confirm="Delete your account and all of its data? This can't be undone. Other devices keep their copy until you remove it there."
-              onclick={this.deleteAccount}
-            >
-              Delete account
-            </button>
-          </section>
-        ) : (
-          <div id="account"></div>
-        )}
-      </>
-    );
-  }
+      ) : (
+        <div id="account"></div>
+      )}
+    </>
+  );
 }
+
+export default definePage({
+  load,
+  title() {
+    return "Settings";
+  },
+  view: Settings,
+});

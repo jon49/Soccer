@@ -12,14 +12,14 @@
 // - The service worker, /web/sw.js, is built last, as a classic script (the
 //   browsers that already have the app registered it as one), with the list
 //   of every file the build emitted to keep offline.
-// - The pages are .tsx class components, compiled (compiler/, from
-//   ../timer/src/tsx-class) into templates and bindings before Vite strips
+// - The pages are .tsx closure components, compiled (compiler/, from
+//   ../timer/src/tsx-closure) into templates and bindings before Vite strips
 //   their types. src/web/app/runtime.ts is what the compiled code calls.
 import path from "node:path";
 import { defineConfig } from "vite";
 import { appConfig } from "@jon49/sw/vite.js";
 // @ts-ignore: the compiler is plain JavaScript.
-import { tsxClass } from "./compiler/vite-plugin.js";
+import { tsxClosure } from "./compiler/vite-plugin.js";
 
 let app = appConfig({
   name: "soccer",
@@ -32,5 +32,5 @@ let app = appConfig({
 
 export default defineConfig({
   ...app,
-  plugins: [tsxClass({ runtime: "web/app/runtime.ts" }), ...app.plugins],
+  plugins: [tsxClosure({ runtime: "web/app/runtime.ts" }), ...app.plugins],
 });

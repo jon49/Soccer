@@ -22,9 +22,10 @@ Use it at <https://soccer.jnyman.com>.
 It's an offline-first progressive web app. Its pages render in the browser
 from IndexedDB and sync with the server, an [ImageBase](https://github.com/jon49/Imagebase) instance of its own, and a
 small service worker keeps it working offline. The pages are typed `.tsx`
-class components, compiled into templates and bindings by the compiler in
+function components, compiled into templates and bindings, with their
+closures lifted out to module level, by the compiler in
 [`compiler/`](compiler/README.md), from
-[timer](https://github.com/jon49/timer/tree/master/src/tsx-class). The rest
+[timer](https://github.com/jon49/timer/tree/master/src/tsx-closure). The rest
 of the app layer is shared with [weight](https://github.com/jon49/WeightTracker) through
 `@jon49/web` and `@jon49/sw`.
 

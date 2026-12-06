@@ -1,11 +1,11 @@
 import { dirname, relative, resolve } from "node:path"
 import { compile } from "./compile.js"
 
-// Compiles the class components in each .tsx file, before Vite strips the types.
-export function tsxClass({ runtime = "compiler/runtime.ts" } = {}) {
+// Compiles the components in each .tsx file, before Vite strips the types.
+export function tsxClosure({ runtime = "compiler/runtime.ts" } = {}) {
     let runtimePath
     return {
-        name: "tsx-class",
+        name: "tsx-closure",
         enforce: "pre",
         configResolved(config) {
             runtimePath = resolve(config.root, runtime)

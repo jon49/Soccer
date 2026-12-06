@@ -1,41 +1,46 @@
-// Compiles the class components in a .tsx file into code written the way the
-// _action timer is by hand: the markup becomes a <template>, the elements the
-// code touches get an `x` attribute that getXElements collects, and event
-// handlers become `_click="name"` attributes that call the component's methods.
-// What the markup shows becomes a spec, made once when the module loads, of
-// functions the component calls with itself as `this`: an instance holds only
-// its fields and the elements it changes, with no closures of its own.
+// Compiles the components in a .tsx file, written as tsx-action's are, into
+// code whose instances hold no closures. A component's functions, and the
+// code in its markup, are lifted out of it to module level, as
+// `function name($) { return (...args) => ... }`: made once, and handed an
+// instance's context `$` when they're needed. The context is one plain
+// object; each of the component's variables that lifted code reads becomes a
+// field of it (`count` becomes `$.count`), and a reference to one of its
+// functions becomes that function, given the context (`toggle` becomes
+// `toggle($)`). The markup becomes a <template>, the elements the code
+// touches get an `x` attribute that getXElements collects, and event handlers
+// become `_click="name"` attributes that look the function up in the
+// component's table. What the markup shows becomes a spec of lifted getters,
+// made once, and what it shows that nothing can change is written once and
+// forgotten.
 //
-//   export default class Timer extends Component<{ id: number }> {
-//       state = "stopped" as TimerState
-//       clock!: HTMLButtonElement
-//       toggle() { ... }
-//       render() {
-//           return <article>
-//               <button ref={this.clock} onclick={this.toggle}>{this.label()}</button>
-//               {this.open && <Settings onClose={() => this.open = false} />}
-//               {this.items.map(item => <li key={item.id}>{item.name}</li>)}
-//           </article>
-//       }
+//   export default function Timer(props: { id: number }, { update, onMount, onDestroy }: Life) {
+//       let state = "stopped" as TimerState
+//       let clock!: HTMLButtonElement
+//       onDestroy(stop)
+//       function toggle() { ... }
+//       return <article>
+//           <button ref={clock} onclick={toggle} hidden={busy}>{label}</button>
+//           {open && <Settings onClose={() => open = false} />}
+//           {items.map(item => <li key={item.id}>{item.name}</li>)}
+//       </article>
 //   }
 //
 // - `name={expr}` sets an attribute or property, `{expr}` text.
-// - `onclick={this.method}` (lowercase) is a DOM event: `method(event, element)`.
-//   Other handler code becomes a method the compiler adds to the class.
-// - `ref={this.field}` puts the element in the field.
+// - `onclick={handler}` (lowercase) is a DOM event: `handler(event, element)`.
+// - `ref={variable}` puts the element in the variable.
 // - `{cond && <X/>}`, `{cond ? <X/> : <Y/>}` and `{list.map(x => <X key={...}/>)}`
 //   are blocks. A block holds one element or one component. A list item can't
 //   hold another list, a ref, or a handler that uses the item.
 // - On a component, an `onSomething={fn}` prop updates this component after
 //   `fn` runs. Props are read once, when the component is made.
-// - `<Box>content</Box>`: the content is this component's markup, shown where
-//   Box's render() puts `{this.props.children}` (once, outside any block). Its
-//   bindings and handlers are this component's, and update with it. It can't
-//   hold a ref.
-// - render() only returns JSX. Its root is one element, or a <>fragment</> if
-//   the component is only ever mounted (`mount(document.body, App)`).
+// - A component has one top-level element, or a <>fragment</> if it is only
+//   ever mounted (`mount(document.body, App)`).
+// - Its Life is destructured. `onMount(fn)` and `onDestroy(fn)` are
+//   statements of their own at the top of the component.
+// - Its functions become arrow functions, so they can't use `this` or
+//   `arguments`. `$` is the compiler's.
 // - Code run from the markup updates the component afterwards; anything else
-//   (a timeout, a tick) calls `this.update()`.
+//   (a timeout, a tick) calls `update()`.
 //
 // JSX anywhere else is an error, since nothing would compile it.
 
@@ -45,23 +50,22 @@ const voidTags = new Set(["area", "base", "br", "col", "embed", "hr", "img", "in
 const identifier = /^[A-Za-z_$][\w$]*$/
 // A line break in a template literal's source, after a backslash, adds nothing to the string.
 const lineBreak = "\u0000"
+// What the compiled code imports from the runtime, which a lifted function mustn't hide.
+const runtimeNames = ["Bound", "after", "clone", "each", "fill", "on", "once", "template", "update", "when", "withContent"]
 
 export function compile(source, { file = "Component.tsx", runtime = "../compiler/runtime.ts" } = {}) {
     let sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
     let m = new Module(sf, file)
     let edits = []
     for (let statement of sf.statements) {
-        if (!ts.isClassDeclaration(statement)) continue
-        let render = statement.members.find(x => ts.isMethodDeclaration(x) && x.name.getText(sf) === "render")
-        let ret = render?.body?.statements.at(-1)
-        if (!ret || !ts.isReturnStatement(ret) || !ret.expression || !isJsx(unparen(ret.expression))) continue
-        if (render.body.statements.length > 1) {
-            m.fail(render.body.statements[0], "render() only returns JSX, since what it compiles to can't see its variables")
+        if (!ts.isFunctionDeclaration(statement) || !statement.body) continue
+        let last = statement.body.statements.at(-1)
+        if (last && ts.isReturnStatement(last) && last.expression && isJsx(unparen(last.expression))) {
+            m.component(statement, last, edits)
         }
-        m.component(render, ret, edits)
     }
     let visit = node => {
-        if (isJsx(node) && !m.consumed.has(node)) m.fail(node, "JSX only goes in what render() returns")
+        if (isJsx(node) && !m.consumed.has(node)) m.fail(node, "JSX only goes in what a component returns")
         ts.forEachChild(node, visit)
     }
     visit(sf)
@@ -72,7 +76,7 @@ export function compile(source, { file = "Component.tsx", runtime = "../compiler
     if (m.events.size) header.push(`on(${[...m.events].map(e => JSON.stringify(e)).join(", ")})`, "")
     m.templates.forEach((html, i) => header.push(`let $t${i} = template(\`${html}\`)`))
     header.push("")
-    m.specs.forEach(spec => header.push(`let $b${spec.n} = ${spec.code}`))
+    m.specs.forEach(spec => header.push(`let ${spec.name} = ${spec.code}`))
     let imports = sf.statements.filter(ts.isImportDeclaration)
     let at = imports.length ? imports.at(-1).end : 0
     edits.push([at, at, (at ? "\n\n" : "") + header.join("\n") + (at ? "" : "\n\n")])
@@ -82,16 +86,36 @@ export function compile(source, { file = "Component.tsx", runtime = "../compiler
     return out
 }
 
+// A type checker for the one file, for what each name refers to.
+function checkerFor(sf) {
+    let host = {
+        getSourceFile: name => name === sf.fileName ? sf : undefined,
+        getDefaultLibFileName: () => "lib.d.ts",
+        writeFile() { },
+        getCurrentDirectory: () => "",
+        getCanonicalFileName: name => name,
+        useCaseSensitiveFileNames: () => true,
+        getNewLine: () => "\n",
+        fileExists: name => name === sf.fileName,
+        readFile: () => undefined,
+    }
+    let options = { noLib: true, noResolve: true, jsx: ts.JsxEmit.Preserve, types: [] }
+    return ts.createProgram([sf.fileName], options, host).getTypeChecker()
+}
+
 class Module {
     constructor(sf, file) {
         this.sf = sf
         this.file = file
+        this.checker = checkerFor(sf)
         this.templates = []
         this.specs = []
         this.events = new Set()
         this.runtime = new Set(["template"])
         this.counts = {}
         this.consumed = new Set()
+        this.taken = this.moduleNames()
+        this.tables = 0
     }
 
     fail(node, message) {
@@ -113,36 +137,364 @@ class Module {
         return `${prefix}${n}`
     }
 
-    // Rewrites a class's render() into the code that makes its element, and
-    // adds the methods its inline handlers become.
-    component(render, ret, edits) {
-        this.methods = []
-        this.slot = false
+    // --- Names ---
+
+    // What a name refers to.
+    resolve(id) {
+        let p = id.parent
+        if (p && ts.isShorthandPropertyAssignment(p) && p.name === id) return this.checker.getShorthandAssignmentValueSymbol(p)
+        return this.checker.getSymbolAtLocation(id)
+    }
+
+    // The names a function lifted to module level mustn't take: the module's
+    // own, the runtime's, and the globals the file uses.
+    moduleNames() {
+        let taken = new Set(runtimeNames)
+        for (let s of this.sf.statements) {
+            if (ts.isImportDeclaration(s)) {
+                let clause = s.importClause
+                if (clause?.name) taken.add(clause.name.text)
+                let bindings = clause?.namedBindings
+                if (bindings && ts.isNamespaceImport(bindings)) taken.add(bindings.name.text)
+                else if (bindings) for (let el of bindings.elements) taken.add(el.name.text)
+            } else if ((ts.isFunctionDeclaration(s) || ts.isClassDeclaration(s) || ts.isEnumDeclaration(s)) && s.name) {
+                taken.add(s.name.text)
+            } else if (ts.isVariableStatement(s)) {
+                for (let d of s.declarationList.declarations) for (let id of bindingNames(d.name)) taken.add(id.text)
+            }
+        }
+        let visit = node => {
+            if (skipped(node)) return
+            if (ts.isIdentifier(node)) {
+                if (node.text === "$") this.fail(node, "$ is the compiler's: it's the context lifted code is given")
+                if (!isPropertyName(node) && !this.resolve(node)) taken.add(node.text)
+            }
+            ts.forEachChild(node, visit)
+        }
+        visit(this.sf)
+        return taken
+    }
+
+    // `name`, or `name$1` if that's taken.
+    claim(name) {
+        let as = name
+        for (let i = 1; this.taken.has(as); i++) as = `${name}$${i}`
+        this.taken.add(as)
+        return as
+    }
+
+    // A generated name: `click0`, `click1`...
+    fresh(prefix) {
+        let as
+        do as = this.next(prefix); while (this.taken.has(as))
+        this.taken.add(as)
+        return as
+    }
+
+    // Calls `fn` with each name used as a value in `node`.
+    names(node, fn) {
+        let visit = n => {
+            if (skipped(n)) return
+            if (ts.isIdentifier(n) && !isPropertyName(n)) fn(n)
+            ts.forEachChild(n, visit)
+        }
+        visit(node)
+    }
+
+    // --- Rewriting ---
+
+    // A node's code, with the component's names rewritten for lifted code.
+    code(node) {
+        return this.rewrite(node.getStart(this.sf), node.end, [node])
+    }
+
+    rewrite(start, end, roots) {
+        let edits = []
+        for (let root of roots) this.names(root, id => {
+            let to = this.replacement(id)
+            if (to != null) edits.push([id.getStart(this.sf), id.end, to])
+        })
+        let text = this.sf.text.slice(start, end)
+        for (let [s, e, t] of edits.sort((a, b) => b[0] - a[0])) text = text.slice(0, s - start) + t + text.slice(e - start)
+        return text
+    }
+
+    replacement(id) {
+        let cx = this.cx
+        let s = this.resolve(id)
+        if (!s) return null
+        let to
+        if (cx.vars.has(s)) {
+            if (!cx.captured.has(s)) return null
+            to = `$.${id.text}`
+        } else if (cx.fns.has(s)) to = `${cx.fns.get(s).as}($)`
+        else if (cx.life.has(s)) {
+            let what = cx.life.get(s)
+            if (what !== "update") this.fail(id, `${what}(fn) goes at the top of a component, as a statement of its own`)
+            this.use("update")
+            to = "update($)"
+        } else return null
+        let p = id.parent
+        return ts.isShorthandPropertyAssignment(p) && p.name === id ? `${id.text}: ${to}` : to
+    }
+
+    // The comments before a statement, at the indent of the code they go with.
+    comments(node, indent) {
+        let ranges = ts.getLeadingCommentRanges(this.sf.text, node.getFullStart()) ?? []
+        return ranges.map(r => this.sf.text.slice(r.pos, r.end).split("\n").map(l => indent + l.trim()).join("\n") + "\n").join("")
+    }
+
+    // --- Components ---
+
+    // Rewrites a component: its functions and handlers go to module level,
+    // taking the context, and what's left makes the context and the element.
+    component(fn, ret, edits) {
+        let params = fn.parameters
+        if (params.length > 2) this.fail(params[2], "a component takes its props and its Life")
+        let cx = this.cx = {
+            vars: new Map(), fns: new Map(), life: new Map(), captured: new Set(), assigned: new Set(),
+            hooks: { $mount: [], $destroy: [] }, on: [], lifted: [],
+        }
+
+        let [props, life] = params
+        if (life) {
+            if (!ts.isObjectBindingPattern(life.name)) this.fail(life, "destructure the Life: { update, onMount, onDestroy }: Life")
+            for (let el of life.name.elements) {
+                let what = (el.propertyName ?? el.name).getText(this.sf)
+                if (!["update", "onMount", "onDestroy"].includes(what) || !ts.isIdentifier(el.name) || el.dotDotDotToken || el.initializer) {
+                    this.fail(el, "a Life has update, onMount and onDestroy")
+                }
+                cx.life.set(this.resolve(el.name), what)
+            }
+        }
+        if (props) for (let id of bindingNames(props.name)) cx.vars.set(this.resolve(id), id.text)
+        // The props, when they're one object.
+        cx.props = props && ts.isIdentifier(props.name) ? this.resolve(props.name) : null
+
+        // What's in the component: functions to lift, hooks, and the rest,
+        // which runs for each instance.
+        let setup = []
+        for (let s of fn.body.statements) {
+            if (s === ret) continue
+            if (ts.isFunctionDeclaration(s) && s.name && s.body) {
+                if (s.asteriskToken) this.fail(s, "a generator can't be lifted out of a component")
+                cx.fns.set(this.resolve(s.name), { node: s, name: s.name.text })
+                continue
+            }
+            let fnInit = liftable(s)
+            if (fnInit) {
+                let name = s.declarationList.declarations[0].name
+                cx.fns.set(this.resolve(name), { node: s, name: name.text, init: fnInit })
+                continue
+            }
+            let hook = this.hook(s)
+            if (hook) {
+                cx.hooks[hook.kind].push(hook.arg)
+                continue
+            }
+            if (ts.isVariableStatement(s)) {
+                for (let d of s.declarationList.declarations) for (let id of bindingNames(d.name)) cx.vars.set(this.resolve(id), id.text)
+            }
+            setup.push(s)
+        }
+        for (let f of cx.fns.values()) {
+            noThis(this, f.init ?? f.node)
+            f.as = this.claim(f.name)
+        }
+
+        // What lifted code reads of the component's variables goes in the context.
+        let lifted = [ret, ...[...cx.fns.values()].map(f => f.node), ...cx.hooks.$mount, ...cx.hooks.$destroy]
+        for (let node of lifted) this.names(node, id => {
+            let s = this.resolve(id)
+            if (cx.vars.has(s)) cx.captured.add(s)
+        })
+        this.findAssigned(fn.body)
+
+        // The markup.
         let jsx = unparen(ret.expression)
         let nodes = ts.isJsxFragment(jsx) ? this.children(jsx) : [this.element(jsx)]
-        let indent = indentOf(this.sf.text, render.getStart(this.sf))
-        let inner = indent + "    "
-        let f = { host: false }, lines
-        if (nodes.length === 1 && nodes[0].type === "element" && nodes[0].component) {
-            // A component that wraps another: its root is the other's, and
-            // what it updates is the content it gave it.
-            this.use("contentOf")
-            lines = [`let $c = ${this.create(nodes[0], null)}`, "$c.$outer = this", "this.$bound = contentOf($c)", "return $c.render()"]
-        } else {
-            f = this.fragment(nodes, null)
-            this.use("Bound", f.host ? "fill" : "clone")
-            lines = [f.host ? `let $root = $host, $x = fill($host, $t${f.t})` : `let [$root, $x] = clone($t${f.t})`]
-            lines.push(...f.refs)
-            lines.push(`this.$bound = new Bound(this, $root, $x, $b${f.b})`, "$root.app = this", "this.update()", "return $root")
+        let f = this.fragment(nodes, null)
+
+        // Its hooks.
+        for (let kind of ["$mount", "$destroy"]) {
+            let args = cx.hooks[kind]
+            if (!args.length) continue
+            let one = args.length === 1 && ts.isIdentifier(args[0]) && cx.fns.get(this.resolve(args[0]))
+            if (one) {
+                cx.on.push(`${kind}: ${one.as}`)
+                continue
+            }
+            let name = this.fresh(kind)
+            let body = args.length === 1 ? this.code(args[0])
+                : `() => {\n${args.map(a => `        ;(${this.code(a)})()`).join("\n")}\n    }`
+            cx.lifted.push(`function ${name}($) {\n    return ${body}\n}`)
+            cx.on.push(`${kind}: ${name}`)
         }
-        let body = `{\n${lines.map(l => inner + l).join("\n")}\n${indent}}`
-        edits.push([render.body.getStart(this.sf), render.body.end, body])
-        if (f.host) edits.push([render.parameters.pos, render.parameters.end, "$host"])
-        if (this.methods.length) {
-            let at = render.getStart(this.sf)
-            let methods = this.methods.map(m => m.split("\n").join("\n" + indent))
-            edits.push([at, at, methods.join("\n\n" + indent) + "\n\n" + indent])
+
+        // What each instance runs.
+        let indent = indentOf(this.sf.text, ret.getStart(this.sf))
+        let gen = text => text.replace(/\n/g, "\n" + indent)
+        let table = `$on${this.tables++}`
+        let fields = [`$on: ${table}`, ...[...cx.vars].filter(([s]) => cx.captured.has(s)).map(([, name]) => `${name}: undefined`), "$bound: undefined"]
+        let lines = [gen(`let $ = ${objectLiteral(fields)}`)]
+        let paramText = ""
+        if (props) {
+            if (ts.isIdentifier(props.name)) {
+                paramText = this.text(props)
+                if (cx.captured.has(this.resolve(props.name))) lines.push(`$.${props.name.text} = ${props.name.text}`)
+            } else {
+                paramText = `$props${props.type ? `: ${this.text(props.type)}` : ""}${props.initializer ? ` = ${this.text(props.initializer)}` : ""}`
+                lines.push(...this.destructure(props.name, "$props"))
+            }
         }
+        if (f.host) paramText = `${paramText || "$props"}, $host`
+        for (let s of setup) {
+            let comments = this.comments(s, indent).trimStart()
+            let code = ts.isVariableStatement(s) ? this.declaration(s) : [this.code(s)]
+            if (code.length && comments) code[0] = comments + indent + code[0]
+            lines.push(...code)
+        }
+        lines.push(f.host ? `let $root = $host, $x = fill($host, $t${f.t})` : `let [$root, $x] = clone($t${f.t})`)
+        lines.push(...f.refs)
+        if (f.once) {
+            this.use("once")
+            lines.push(`once($, $root, $x, ${f.once})`)
+        }
+        this.use("Bound", f.host ? "fill" : "clone")
+        lines.push(`$.$bound = new Bound($, $root, $x, ${f.b})`, "$root.app = $", "$.$bound.update()", "return $root")
+
+        let head = this.sf.text.slice(fn.getStart(this.sf), params.pos)
+        let tail = this.sf.text.slice(params.end, fn.body.getStart(this.sf))
+        let component = `${head}${paramText}${tail}{\n${indent}${lines.join("\n" + indent)}\n}`
+        edits.push([fn.getStart(this.sf), fn.end, component])
+
+        // Before it, what it lifted out.
+        let out = []
+        for (let f of cx.fns.values()) out.push(this.lift(f))
+        out.push(...cx.lifted)
+        out.push(`let ${table} = ${objectLiteral(cx.on)}`)
+        let comments = ts.getLeadingCommentRanges(this.sf.text, fn.getFullStart()) ?? []
+        let at = comments.length ? comments[0].pos : fn.getStart(this.sf)
+        edits.push([at, at, out.join("\n\n") + "\n\n"])
+    }
+
+    // `onMount(fn)` or `onDestroy(fn)`, as a statement of its own.
+    hook(s) {
+        if (!ts.isExpressionStatement(s) || !ts.isCallExpression(s.expression)) return
+        let call = s.expression
+        if (!ts.isIdentifier(call.expression)) return
+        let what = this.cx.life.get(this.resolve(call.expression))
+        if (what !== "onMount" && what !== "onDestroy") return
+        if (call.arguments.length !== 1) this.fail(call, `${what}(fn) takes one function`)
+        return { kind: what === "onMount" ? "$mount" : "$destroy", arg: call.arguments[0] }
+    }
+
+    // A component's function, lifted out: `function name($) { return (...) => ... }`.
+    lift(f) {
+        let comments = this.comments(f.node, "")
+        if (f.init) return `${comments}function ${f.as}($) {\n    return ${this.code(f.init)}\n}`
+        let node = f.node
+        if (node.typeParameters) this.fail(node, "a component's function can't take type parameters")
+        let async = node.modifiers?.some(m => m.kind === ts.SyntaxKind.AsyncKeyword) ? "async " : ""
+        let params = this.rewrite(node.parameters.pos, node.parameters.end, node.parameters)
+        let type = node.type ? `: ${this.text(node.type)}` : ""
+        return `${comments}function ${f.as}($) {\n    return ${async}(${params})${type} => ${this.code(node.body)}\n}`
+    }
+
+    // A variable statement in the component: a variable lifted code reads is
+    // set on the context, and the rest stay as they are.
+    declaration(s) {
+        let flags = s.declarationList.flags
+        let keyword = flags & ts.NodeFlags.Const ? "const" : flags & ts.NodeFlags.Let ? "let" : "var"
+        let out = []
+        for (let d of s.declarationList.declarations) {
+            if (!ts.isIdentifier(d.name)) {
+                if (!d.initializer) this.fail(d, "a destructuring needs a value")
+                out.push(...this.destructure(d.name, this.code(d.initializer)))
+            } else if (this.cx.captured.has(this.resolve(d.name))) {
+                if (d.initializer) out.push(`$.${d.name.text} = ${this.code(d.initializer)}`)
+            } else {
+                let type = d.type ? `${d.exclamationToken ? "!" : ""}: ${this.text(d.type)}` : ""
+                out.push(`${keyword} ${d.name.text}${type}${d.initializer ? ` = ${this.code(d.initializer)}` : ""}`)
+            }
+        }
+        return out
+    }
+
+    // `let { a, b } = from` as an assignment: `;({ a: $.a, b } = from)`, after
+    // `let b` for a name that stays in the component.
+    destructure(pattern, from) {
+        let locals = bindingNames(pattern).filter(id => !this.cx.captured.has(this.resolve(id))).map(id => id.text)
+        let lines = locals.length ? [`let ${locals.join(", ")}`] : []
+        lines.push(`;(${this.target(pattern)} = ${from})`)
+        return lines
+    }
+
+    target(name) {
+        if (ts.isIdentifier(name)) return this.cx.captured.has(this.resolve(name)) ? `$.${name.text}` : name.text
+        let value = el => (el.dotDotDotToken ? "..." : "") + this.target(el.name) + (el.initializer ? ` = ${this.code(el.initializer)}` : "")
+        if (ts.isObjectBindingPattern(name)) {
+            return `{ ${name.elements.map(el => el.dotDotDotToken ? value(el)
+                : `${el.propertyName ? this.code(el.propertyName) : el.name.text}: ${value(el)}`).join(", ")} }`
+        }
+        return `[${name.elements.map(el => ts.isOmittedExpression(el) ? "" : value(el)).join(", ")}]`
+    }
+
+    // The component's variables that are assigned after they're declared.
+    findAssigned(body) {
+        let mark = target => {
+            target = unparen(target)
+            if (ts.isIdentifier(target)) {
+                let s = this.resolve(target)
+                if (this.cx.vars.has(s)) this.cx.assigned.add(s)
+            } else if (ts.isObjectLiteralExpression(target) || ts.isArrayLiteralExpression(target)) {
+                this.names(target, id => mark(id))
+            }
+        }
+        let visit = n => {
+            if (ts.isBinaryExpression(n) && n.operatorToken.kind >= ts.SyntaxKind.FirstAssignment
+                && n.operatorToken.kind <= ts.SyntaxKind.LastAssignment) mark(n.left)
+            else if ((ts.isPrefixUnaryExpression(n) || ts.isPostfixUnaryExpression(n))
+                && (n.operator === ts.SyntaxKind.PlusPlusToken || n.operator === ts.SyntaxKind.MinusMinusToken)) mark(n.operand)
+            else if ((ts.isForInStatement(n) || ts.isForOfStatement(n)) && !ts.isVariableDeclarationList(n.initializer)) mark(n.initializer)
+            ts.forEachChild(n, visit)
+        }
+        visit(body)
+    }
+
+    // Whether an expression's value can't change: it reads only literals,
+    // module constants, the component's variables that are never reassigned,
+    // its props and a keyless list's item, with no calls or other property reads.
+    fixed(node, scope) {
+        let ok = true
+        let visit = n => {
+            if (!ok) return
+            n = unparen(n)
+            if (ts.isAsExpression(n) || ts.isNonNullExpression(n) || ts.isSatisfiesExpression(n)) return visit(n.expression)
+            if (ts.isStringLiteral(n) || ts.isNumericLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)
+                || [ts.SyntaxKind.TrueKeyword, ts.SyntaxKind.FalseKeyword, ts.SyntaxKind.NullKeyword].includes(n.kind)) return
+            if (ts.isTemplateExpression(n)) return n.templateSpans.forEach(span => visit(span.expression))
+            if (ts.isConditionalExpression(n)) return [n.condition, n.whenTrue, n.whenFalse].forEach(visit)
+            if (ts.isPrefixUnaryExpression(n) && ![ts.SyntaxKind.PlusPlusToken, ts.SyntaxKind.MinusMinusToken].includes(n.operator)) return visit(n.operand)
+            if (ts.isBinaryExpression(n) && !(n.operatorToken.kind >= ts.SyntaxKind.FirstAssignment
+                && n.operatorToken.kind <= ts.SyntaxKind.LastAssignment)) return [n.left, n.right].forEach(visit)
+            // Props are read once, so what's read of them doesn't change.
+            if (ts.isPropertyAccessExpression(n) && !n.questionDotToken) {
+                let root = n
+                while (ts.isPropertyAccessExpression(root)) root = root.expression
+                if (ts.isIdentifier(root) && this.resolve(root) === this.cx.props && !this.cx.assigned.has(this.cx.props)) return
+            }
+            if (ts.isIdentifier(n)) {
+                let s = this.resolve(n)
+                if (this.cx.vars.has(s) && !this.cx.assigned.has(s)) return
+                if (scope?.fixed?.has(n.text)) return
+                let d = s?.valueDeclaration
+                if (d && ts.isVariableDeclaration(d) && d.parent.flags & ts.NodeFlags.Const && d.parent.parent.parent === this.sf) return
+            }
+            ok = false
+        }
+        visit(node)
+        return ok
     }
 
     // --- JSX into nodes ---
@@ -166,13 +518,15 @@ class Module {
                 continue
             }
             if (!init.expression) this.fail(p, `${name}={} is empty`)
-            let code = this.text(init.expression)
-            if (name === "key") key = code
+            let expr = init.expression
+            if (name === "key") key = expr
             else if (name === "ref") {
-                if (component || !/^this\.[A-Za-z_$][\w$]*$/.test(code)) this.fail(p, "ref={this.field} goes on an element")
-                attrs.push({ kind: "ref", name: code.slice(5), code })
-            } else if (!component && /^on[a-z]/.test(name)) attrs.push({ kind: "event", name: name.slice(2), code, expr: init.expression })
-            else attrs.push({ kind: "dynamic", name, code })
+                let s = ts.isIdentifier(expr) && this.resolve(expr)
+                if (component || !this.cx.vars.has(s)) this.fail(p, "ref={variable} goes on an element, with a variable of the component")
+                this.cx.assigned.add(s)
+                attrs.push({ kind: "ref", name: expr.text })
+            } else if (!component && /^on[a-z]/.test(name)) attrs.push({ kind: "event", name: name.slice(2), expr })
+            else attrs.push({ kind: "dynamic", name, expr })
         }
         let children = ts.isJsxElement(node) ? this.children(node) : []
         return { type: "element", tag, attrs, children, component, key, node }
@@ -204,19 +558,29 @@ class Module {
             return [{ type: "text", value: e.text.replace(/&/g, "&amp;").replace(/</g, "&lt;") }]
         }
         if (isJsx(e)) return ts.isJsxFragment(e) ? this.children(e) : [this.element(e)]
-        if (this.text(e) === "this.props.children") return [{ type: "slot", node: e }]
         if (ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken && isJsx(unparen(e.right))) {
-            return [{ type: "if", test: this.text(e.left), yes: this.side(e.right), no: null, node: e }]
+            return [{ type: "if", test: e.left, yes: this.side(e.right), no: null, node: e }]
         }
         if (ts.isConditionalExpression(e) && (isJsx(unparen(e.whenTrue)) || isJsx(unparen(e.whenFalse)))) {
             let yes = this.side(e.whenTrue), no = this.side(e.whenFalse)
-            let test = this.text(e.condition)
-            if (!yes) return [{ type: "if", test: `!(${test})`, yes: no, no: null, node: e }]
-            return [{ type: "if", test, yes, no, node: e }]
+            if (!yes) return [{ type: "if", test: e.condition, not: true, yes: no, no: null, node: e }]
+            return [{ type: "if", test: e.condition, yes, no, node: e }]
         }
         let each = this.map(e)
         if (each) return [each]
-        return [{ type: "expr", code: this.text(e) }]
+        if (this.isChildren(e)) return [{ type: "slot", expr: e, node: e }]
+        return [{ type: "expr", expr: e }]
+    }
+
+    // `props.children`, or `children` destructured from the props: where the
+    // content between the component's tags goes.
+    isChildren(e) {
+        if (ts.isPropertyAccessExpression(e) && e.name.text === "children" && ts.isIdentifier(e.expression)) {
+            return !!this.cx.props && this.resolve(e.expression) === this.cx.props
+        }
+        if (!ts.isIdentifier(e) || e.text !== "children") return false
+        let d = this.resolve(e)?.valueDeclaration
+        return !!d && ts.isBindingElement(d) && this.cx.vars.has(this.resolve(e))
     }
 
     // One side of `&&` or `? :`: JSX, or nothing (null, undefined, false).
@@ -246,8 +610,8 @@ class Module {
         if (!pattern) this.fail(fn, "list.map(item => ...) needs its item")
         return {
             type: "each",
-            list: this.text(e.expression.expression),
-            pattern: this.text(pattern.name),
+            list: e.expression.expression,
+            pattern,
             index: index ? this.text(index.name) : null,
             key: item.key,
             children: [item],
@@ -257,44 +621,59 @@ class Module {
 
     // --- Nodes into specs ---
 
-    // A function the component calls with itself as `this`, and in a list,
-    // with the item and its index.
+    // A lifted getter: given the context, and in a list the item and its index.
     getter(scope, code) {
-        return `function (${scope?.params ?? ""}) { return ${code} }`
+        if (code.startsWith("{")) code = `(${code})`
+        return scope?.params ? `($, ${scope.params}) => ${code}` : `$ => ${code}`
     }
 
-    // A template and its spec: the component's own, a block's (in `scope`,
-    // which names a list's item and index), or the content of a component's
-    // tags (`many`, which can be any number of nodes).
+    // A binding of an element's attribute or text, written once if nothing
+    // can change it.
+    bind(f, x, what, expr) {
+        let entry = `["${x}", ${JSON.stringify(what)}, ${this.getter(f.scope, this.code(expr))}]`
+        if (this.fixed(expr, f.scope)) f.once.push(entry)
+        else f.entries.push(entry)
+    }
+
+    // A template and its spec: the component's own, or a block's (in
+    // `scope`, which names a list's item and index).
+    // `many`: the content between a component's tags, which can be any
+    // number of nodes.
     fragment(nodes, scope, many = false) {
         let single = !many && nodes.length === 1 && nodes[0].type === "element" && !nodes[0].component
         if (scope && !single && !many) this.fail(nodes[0]?.node ?? this.sf, "a block holds one element or one component")
-        let f = { refs: [], entries: [], scope, host: !single, named: new Set() }
+        let f = { refs: [], entries: [], once: [], scope, host: !single, named: new Set() }
         // Its template comes before those of the blocks in it.
         f.t = this.templates.push("") - 1
         let html = single ? this.html(f, nodes[0], true) : this.nodes(f, nodes)
         this.templates[f.t] = html.replace(/[\\`]|\$\{/g, m => "\\" + m).replaceAll(lineBreak, "\\\n")
         // Its spec comes after those of the blocks in it, which it names.
-        f.b = this.specs.length
-        let code = f.entries.length ? `[\n${f.entries.map(e => "    " + e.replace(/\n/g, "\n    ") + ",").join("\n")}\n]` : "[]"
-        this.specs.push({ n: f.b, code })
+        f.b = this.spec(`$b`, f.entries)
+        if (f.once.length) f.once = this.spec(`$o`, f.once)
+        else f.once = null
         return f
+    }
+
+    spec(prefix, entries) {
+        let name = this.next(prefix)
+        let code = entries.length ? `[\n${entries.map(e => "    " + e.replace(/\n/g, "\n    ") + ",").join("\n")}\n]` : "[]"
+        this.specs.push({ name, code })
+        return name
     }
 
     nodes(f, nodes) {
         let html = ""
         for (let node of nodes) {
             if (node.type === "text") html += node.value
-            else if (node.type === "expr") {
-                let x = this.next("t")
-                f.entries.push(`["${x}", "data", ${this.getter(f.scope, node.code)}]`)
-                html += `<template x="${x}"></template>`
-            } else if (node.type === "slot") {
-                if (f.scope) this.fail(node.node, "{this.props.children} can't go in a block or in content")
-                if (this.slot) this.fail(node.node, "{this.props.children} goes in once")
-                this.slot = true
+            else if (node.type === "slot") {
+                if (f.scope) this.fail(node.node, "{props.children} can't go in a block or in content")
+                if (!this.fixed(node.expr, null)) this.fail(node.node, "{props.children} needs props that are never reassigned")
                 let x = this.next("s")
-                f.entries.push(`["${x}", "slot", ${this.getter(null, "this.props.children")}]`)
+                f.once.push(`["${x}", "slot", ${this.getter(null, this.code(node.expr))}]`)
+                html += `<template x="${x}"></template>`
+            } else if (node.type === "expr") {
+                let x = this.next("t")
+                this.bind(f, x, "data", node.expr)
                 html += `<template x="${x}"></template>`
             } else if (node.type === "element" && node.component) {
                 let x = this.next("c")
@@ -305,7 +684,8 @@ class Module {
             } else if (node.type === "if") {
                 let x = this.next("b")
                 this.use("when")
-                let args = [this.getter(f.scope, node.test), this.make(node.yes, f.scope)]
+                let test = this.code(node.test)
+                let args = [this.getter(f.scope, node.not ? `!(${test})` : test), this.make(node.yes, f.scope)]
                 if (node.no) args.push(this.make(node.no, f.scope))
                 f.entries.push(`["${x}", when(${args.join(", ")})]`)
                 html += `<template x="${x}"></template>`
@@ -313,10 +693,13 @@ class Module {
                 if (f.scope?.each) this.fail(node.node, "a list item can't hold another list")
                 let x = this.next("b")
                 this.use("each")
-                let params = node.index ? `${node.pattern}, ${node.index}` : node.pattern
-                let scope = { params, each: true, content: f.scope?.content, names: new Set(params.match(/[A-Za-z_$][\w$]*/g)) }
-                let key = node.key ? this.getter(scope, node.key) : "null"
-                f.entries.push(`["${x}", each(${this.getter(f.scope, node.list)}, ${key}, ${this.make(node.children, scope)})]`)
+                let pattern = this.text(node.pattern.name)
+                let params = node.index ? `${pattern}, ${node.index}` : pattern
+                // Without a key, an item is its own key, so it never changes.
+                let names = bindingNames(node.pattern.name).map(id => id.text)
+                let scope = { params, each: true, names: new Set([...names, ...(node.index ? [node.index] : [])]), fixed: new Set(node.key ? [] : names) }
+                let key = node.key ? this.getter(scope, this.code(node.key)) : "null"
+                f.entries.push(`["${x}", each(${this.getter(f.scope, this.code(node.list))}, ${key}, ${this.make(node.children, scope)})]`)
                 html += `<template x="${x}"></template>`
             }
         }
@@ -340,76 +723,129 @@ class Module {
                 : this.next("e")
             f.named.add(x)
         }
-        if (ref) f.refs.push(`${ref.code} = ${isRoot ? "$root" : `$x.${x}`}`)
-        if (owned) f.entries.push(`["${x}", "owner"]`)
+        if (ref) f.refs.push(`$.${ref.name} = ${isRoot ? "$root" : `$x.${x}`}`)
+        if (owned) f.once.push(`["${x}", "owner"]`)
 
         let attrs = []
         if (x) attrs.push(`x="${x}"`)
         for (let a of node.attrs) {
             if (a.kind === "static") attrs.push(a.value === true ? a.name : `${a.name}="${a.value.replace(/"/g, "&quot;")}"`)
-            else if (a.kind === "dynamic") f.entries.push(`["${x}", ${JSON.stringify(a.name)}, ${this.getter(f.scope, a.code)}]`)
+            else if (a.kind === "dynamic") this.bind(f, x, a.name, a.expr)
             else if (a.kind === "event") attrs.push(`_${a.name}="${this.handler(f, a)}"`)
         }
         let inner = ""
-        if (soleText) f.entries.push(`["${x}", "text", ${this.getter(f.scope, node.children[0].code)}]`)
+        if (soleText) this.bind(f, x, "text", node.children[0].expr)
         else inner = this.nodes(f, node.children)
         if (isRoot && !f.scope) attrs.unshift("data-root")
         let open = `<${node.tag}${attrs.map(a => " " + a).join("")}>`
         return voidTags.has(node.tag) ? open : `${open}${inner}</${node.tag}>`
     }
 
-    // The name of the component's method for this handler: `this.method`'s
-    // own, or one the compiler adds to the class.
+    // The name in the component's table of this handler: a lifted
+    // function's, or one the compiler lifts for the code written in place.
     handler(f, a) {
         this.events.add(a.name)
-        let own = /^this\.([A-Za-z_$][\w$]*)$/.exec(a.code)
-        if (own) return own[1]
+        let e = unparen(a.expr)
+        let fn = ts.isIdentifier(e) && this.cx.fns.get(this.resolve(e))
+        if (fn) {
+            if (!this.cx.on.includes(fn.as)) this.cx.on.push(fn.as)
+            return fn.as
+        }
         for (let name of f.scope?.names ?? []) {
-            if (new RegExp(`(^|[^\\w$.])${name.replace(/\$/g, "\\$")}(?![\\w$])`).test(a.code)) {
-                this.fail(a.expr, `a handler in a list item can't use ${name}: it's a method, made once for every item`)
-            }
+            let uses = false
+            this.names(a.expr, id => uses ||= id.text === name)
+            if (uses) this.fail(a.expr, `a handler in a list item can't use ${name}: it's lifted out once for every item`)
         }
-        let name = this.next(a.name)
-        let e = a.expr
-        if (ts.isArrowFunction(e) || ts.isFunctionExpression(e)) {
-            let async = e.modifiers?.some(m => m.kind === ts.SyntaxKind.AsyncKeyword) ? "async " : ""
-            let params = e.parameters.map(p => this.text(p)).join(", ")
-            let body = ts.isBlock(e.body) ? this.text(e.body) : `{\n    ${this.text(e.body)}\n}`
-            this.methods.push(`${async}${name}(${params}) ${body}`)
-        } else {
-            this.methods.push(`${name}(event: Event, element: Element) {\n    return (${a.code})(event, element)\n}`)
-        }
+        let name = this.fresh(a.name)
+        this.cx.lifted.push(`function ${name}($) {\n    return ${this.code(a.expr)}\n}`)
+        this.cx.on.push(name)
         return name
     }
 
-    // A block's content: a function that makes a component (called with the
-    // component as `this`), or a template and its spec.
+    // A block's content: a function that makes a component, or a template
+    // and its spec.
     make(nodes, scope) {
         if (!nodes) return "undefined"
         if (nodes.length === 1 && nodes[0].type === "element" && nodes[0].component) {
-            return `function (${scope?.params ?? ""}) { return ${this.create(nodes[0], scope)} }`
+            return scope?.params ? `($, ${scope.params}) => ${this.call(nodes[0], scope)}` : `$ => ${this.call(nodes[0], scope)}`
         }
         let f = this.fragment(nodes, scope ?? { params: "", names: new Set() })
-        return `{ t: $t${f.t}, b: $b${f.b} }`
+        return `{ t: $t${f.t}, b: ${f.b}${f.once ? `, o: ${f.once}` : ""} }`
     }
 
-    // `new Component({ ...props })`, its content among them.
-    create(node, scope) {
+    // A child component, with the props from its attributes. After an
+    // `onSomething` prop runs, this component updates.
+    //
+    // The markup between its tags is its `children` prop: made by this
+    // component, with its bindings and handlers, and updated with it
+    // (`withContent`).
+    call(node, scope) {
         let props = []
         for (let a of node.attrs) {
             if (a.kind === "static") props.push(`${key(a.name)}: ${JSON.stringify(a.value)}`)
             else if (/^on[A-Z]/.test(a.name)) {
                 this.use("after")
-                props.push(`${key(a.name)}: after(${a.code}, this)`)
-            } else props.push(a.name === a.code ? a.name : `${key(a.name)}: ${a.code}`)
+                props.push(`${key(a.name)}: after(${this.code(a.expr)}, $)`)
+            } else {
+                let code = this.code(a.expr)
+                props.push(a.name === code ? a.name : `${key(a.name)}: ${code}`)
+            }
         }
-        if (node.children.some(x => x.value !== lineBreak)) {
-            let c = this.fragment(node.children, { params: scope?.params ?? "", names: scope?.names ?? new Set(), each: scope?.each, content: true }, true)
-            this.use("Content")
-            props.push(`children: new Content(this, $t${c.t}, $b${c.b}${scope?.params ? `, ${scope.params}` : ""})`)
-        }
-        return `new ${node.tag}(${props.length ? `{ ${props.join(", ")} }` : "{}"})`
+        if (!node.children.some(x => x.value !== lineBreak)) return `${node.tag}(${props.length ? `{ ${props.join(", ")} }` : "{}"})`
+        if (scope?.params || scope?.content) this.fail(node.node, `<${node.tag}> with content can't go in a list item or in other content`)
+        let c = this.fragment(node.children, { params: "", names: new Set(), content: true }, true)
+        this.use("withContent")
+        props.push("children: $children")
+        return `withContent($, { t: $t${c.t}, b: ${c.b}${c.once ? `, o: ${c.once}` : ""} }, $children => ${node.tag}({ ${props.join(", ")} }))`
     }
+}
+
+// `const name = (...) => ...` or `const name = function (...) { ... }`: a
+// function, lifted out like a function declaration.
+function liftable(s) {
+    if (!ts.isVariableStatement(s) || !(s.declarationList.flags & ts.NodeFlags.Const)) return
+    let [d, more] = s.declarationList.declarations
+    if (more || !ts.isIdentifier(d.name) || !d.initializer) return
+    let init = unparen(d.initializer)
+    return ts.isArrowFunction(init) || ts.isFunctionExpression(init) ? init : undefined
+}
+
+// A lifted function becomes an arrow function, which has no `this` or
+// `arguments` of its own.
+function noThis(m, node) {
+    if (ts.isFunctionExpression(node)) return
+    let visit = n => {
+        if (n.kind === ts.SyntaxKind.ThisKeyword || (ts.isIdentifier(n) && n.text === "arguments")) {
+            m.fail(n, "a component's function is lifted out as an arrow function, so it can't use this or arguments")
+        }
+        if (ts.isFunctionDeclaration(n) || ts.isFunctionExpression(n) || ts.isClassLike(n)) return
+        ts.forEachChild(n, visit)
+    }
+    ts.forEachChild(node, visit)
+}
+
+// The names a declaration's name declares: `a`, or those in `{ a, b: [c] }`.
+function bindingNames(name) {
+    if (ts.isIdentifier(name)) return [name]
+    return name.elements.flatMap(el => ts.isOmittedExpression(el) ? [] : bindingNames(el.name))
+}
+
+// Types, which say nothing about what a name holds.
+function skipped(node) {
+    return ts.isTypeNode(node) || ts.isTypeAliasDeclaration(node) || ts.isInterfaceDeclaration(node)
+}
+
+// A name that's a property's, not a variable's: `a.name`, `{ name: 1 }`, `<x name="">`.
+function isPropertyName(id) {
+    let p = id.parent
+    if (!p) return false
+    if (ts.isPropertyAccessExpression(p)) return p.name === id
+    // `import { name as local }`: the module's name for it, not this one's.
+    if (ts.isImportSpecifier(p) || ts.isExportSpecifier(p)) return p.propertyName === id
+    if (ts.isPropertyAssignment(p) || ts.isMethodDeclaration(p) || ts.isPropertyDeclaration(p)
+        || ts.isGetAccessor(p) || ts.isSetAccessor(p) || ts.isBindingElement(p)) return p.propertyName === id || (!ts.isBindingElement(p) && p.name === id)
+    return ts.isJsxAttribute(p) || ts.isJsxOpeningElement(p) || ts.isJsxSelfClosingElement(p) || ts.isJsxClosingElement(p)
+        || ts.isLabeledStatement(p) || ts.isBreakOrContinueStatement(p) || ts.isQualifiedName(p)
 }
 
 function isJsx(node) {
@@ -440,6 +876,12 @@ function cleanText(text) {
 function indentOf(text, pos) {
     let start = text.lastIndexOf("\n", pos - 1) + 1
     return text.slice(start, pos).match(/^\s*/)[0]
+}
+
+function objectLiteral(entries) {
+    let one = `{ ${entries.join(", ")} }`
+    if (one.length <= 80 && !one.includes("\n")) return one
+    return `{\n${entries.map(e => "    " + e.replace(/\n/g, "\n    ") + ",").join("\n")}\n}`
 }
 
 function key(name) {

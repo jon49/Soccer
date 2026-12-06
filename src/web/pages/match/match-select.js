@@ -10,12 +10,12 @@ import { run } from "../../app/runtime.js";
 // Holding a score takes a point back (with the Goal stat on, from the next
 // player tapped).
 //
-// `matchSelect(view)` when the play view (play.page.tsx) is on the page:
-// listens until the function it returns is called.
+// `matchSelect(root, view)` when the play view (play.page.tsx) is on the
+// page: listens until the function it returns is called.
 
 /**
- * The play view, whose handlers the taps run.
- * @typedef {import("./play.page.js").default} PlayView
+ * The play view: its root element, and the handlers the taps run, by name.
+ * @typedef {{ root: Element, actions: Record<string, (params: Record<string, string>) => unknown>, setQueuedSelected(selected: boolean): void }} PlayView
  */
 
 /** @type {HTMLElement | null} */
@@ -60,7 +60,8 @@ function select(el) {
  */
 function post(handler, params) {
   clear();
-  if (view) run(view, handler, params);
+  let action = view?.actions[handler];
+  if (view && action) run(view.root.app, handler, action, params);
 }
 
 /**

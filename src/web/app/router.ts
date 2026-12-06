@@ -7,14 +7,21 @@
 //
 // The shell has <header id=header> and <main id=main data-root>; start() takes
 // the route table and how to draw the header and title. A page module's
-// default export is a Page class (page.ts): its static load() reads what it
-// shows, and the page is made from that and rendered into <main>.
-import type { LoadContext, Page, PageClass, Query } from "./page.js";
-import { destroy, enqueue, mounted } from "./runtime.js";
+// default export is a PageDef (page.ts): its load() reads what it shows, and
+// its view is made from that and rendered into <main>.
+import type { LoadContext, PageDef, PageLink, Query } from "./page.js";
+import { destroy, enqueue, make, mounted } from "./runtime.js";
 import { toast } from "./toast.js";
 
 // The page's module, for its URL (a path can have more than one, by query).
-export type Load = (url: URL) => Promise<{ default: PageClass }>;
+export type Load = (url: URL) => Promise<{ default: PageDef<any> }>;
+
+// A page as the router has it: its module's definition and what it loaded.
+export interface Page {
+  def: PageDef<any>;
+  props: any;
+  link: PageLink;
+}
 
 export interface RouterOptions {
   // Path (with a trailing slash) -> the page's module.
@@ -23,7 +30,7 @@ export interface RouterOptions {
   title?: (title: string) => string;
   // The <header id=header> for the page, or for a page that failed to render
   // (undefined). Null hides the header.
-  header?: (page: Page<any> | undefined) => Promise<HTMLElement | null>;
+  header?: (page: Page | undefined) => Promise<HTMLElement | null>;
   // Runs before a page renders, e.g. to note a login from the URL.
   beforeRender?: (url: URL) => unknown;
 }
@@ -36,7 +43,7 @@ function routeOf(url: URL): Load | undefined {
   return options.routes[path];
 }
 
-let current: Page<any> | undefined;
+let current: Page | undefined;
 // The address of the page on screen, without its hash.
 let drawn: string | undefined;
 // Each render takes a number; only the latest one is put on the page.
@@ -46,7 +53,7 @@ function saveScroll() {
   history.replaceState({ ...history.state, scrollY: window.scrollY }, "");
 }
 
-async function headerFor(page: Page<any> | undefined) {
+async function headerFor(page: Page | undefined) {
   let header = options.header ? await options.header(page) : null;
   if (header) return header;
   let hidden = document.createElement("header");
@@ -62,14 +69,14 @@ async function render(url: URL, scrollY: number | null) {
     location.assign(url);
     return;
   }
-  let page: Page<any> | undefined, header: HTMLElement, title: string;
+  let page: Page | undefined, header: HTMLElement, title: string;
   try {
-    let P = (await load(url)).default;
+    let def = (await load(url)).default;
     await options.beforeRender?.(url);
     let context: LoadContext = { query: Object.fromEntries(url.searchParams) as Query, url };
-    page = new P(await P.load(context));
+    page = { def, props: await def.load(context), link: {} };
     header = await headerFor(page);
-    title = page.title();
+    title = def.title(page.props);
   } catch (e) {
     if (n !== latest) return;
     console.error(`Couldn't render ${url}:`, e);
@@ -99,7 +106,7 @@ async function render(url: URL, scrollY: number | null) {
   if (page) {
     // A page with one top-level element goes in <main>; one with more
     // (a <>fragment</>) fills it.
-    let root = (page.render as (host: Element) => Element)(main);
+    let root = make(page.def.view, { ...page.props, page: page.link }, main);
     if (root !== main) main.append(root);
   } else {
     main.innerHTML = `<p>Sorry, that page couldn't be shown.</p>`;
@@ -148,7 +155,7 @@ export function navigate(href: string, { replace = false } = {}) {
 // mustn't wait for it, as it runs after that handler.
 export function refresh() {
   return enqueue(async () => {
-    if (current && (await current.refresh())) {
+    if (current?.link.refresh && (await current.link.refresh())) {
       document.dispatchEvent(new CustomEvent("app:refresh"));
       return;
     }

@@ -1,9 +1,9 @@
-// What a page module (pages/*.page.tsx) exports: a component class whose
-// static `load()` reads what the page shows from IndexedDB, given its URL.
-// The router (router.ts, started in main.ts) imports the module the first
-// time its page is opened, makes the page from what `load()` returned, and
-// renders it into <main id=main>.
-import { Component } from "./runtime.js";
+// What a page module (pages/*.page.tsx) exports: `definePage({ ... })`, with
+// `load()`, which reads what the page shows from IndexedDB, given its URL, and
+// `view`, the component the router makes from what `load()` returned and
+// renders into <main id=main>. The router (router.ts, started in main.ts)
+// imports the module the first time its page is opened.
+import type { ComponentFn } from "./runtime.js";
 
 // The page's URL search params.
 export type Query = Record<string, string | undefined>;
@@ -18,28 +18,29 @@ export interface Nav {
   url: string;
 }
 
-export abstract class Page<P = {}> extends Component<P> {
-  // The document's title.
-  abstract title(): string;
-
-  // The team's tabs, below the header.
-  nav(): Nav[] | undefined {
-    return undefined;
-  }
-
-  // Just the page, without the header: the match play view, which fills the
-  // screen.
-  bare = false;
-
+// What a page's view can hand the router while it's on the page.
+export interface PageLink {
   // After a sync brought new data: draws what changed in place, and says so,
   // instead of the router drawing the whole page again (which loses what the
   // user was doing).
-  async refresh(): Promise<boolean> {
-    return false;
-  }
+  refresh?: () => Promise<boolean>;
 }
 
-export interface PageClass<P = any> {
+// The props a page's view gets: what load() read, and its link to the router.
+export type PageProps<P> = P & { page: PageLink };
+
+export interface PageDef<P> {
   load(o: LoadContext): Promise<P>;
-  new (props: P): Page<P>;
+  // The document's title.
+  title(props: P): string;
+  // The team's tabs, below the header.
+  nav?(props: P): Nav[] | undefined;
+  // Just the page, without the header: the match play view, which fills the
+  // screen.
+  bare?: boolean;
+  view: ComponentFn<PageProps<P>>;
+}
+
+export function definePage<P>(page: PageDef<P>): PageDef<P> {
+  return page;
 }

@@ -1,8 +1,8 @@
 // The app: registers the service worker and renders the page the address
-// names (router.ts). The pages are .tsx class components (app/runtime.ts).
+// names (router.ts). The pages are .tsx closure components (app/runtime.ts).
 import { setLoggedIn, setTheme, settings } from "../data/global-model.js";
 import { registerServiceWorker } from "@jon49/web/app/update.js";
-import { Header } from "./layout.js";
+import { createHeader } from "./layout.js";
 import { start } from "./router.js";
 import { startAutoSync } from "./sync.js";
 import "../js/install.js";
@@ -38,7 +38,8 @@ start({
   },
   title: (title) => `${title} - Soccer`,
   // The match play view (bare) has no header.
-  header: (page) => (page?.bare ? Promise.resolve(null) : Header.create(page?.nav())),
+  header: (page) =>
+    page?.def.bare ? Promise.resolve(null) : createHeader(page?.def.nav?.(page.props)),
   async beforeRender(url) {
     if (url.searchParams.get("login") === "success") await setLoggedIn(true);
   },

@@ -4,20 +4,13 @@
 // `aria-label`), since the compiler writes them into a <template> as they are.
 
 declare namespace JSX {
-    // What render() returns: the component's root element (or, for a
-    // <>fragment</>, the host it filled).
+    // What a component returns: its root element (or, for a <>fragment</>, the
+    // host it filled).
     type Element = HTMLElement
 
-    // A component is a class with a render(), and its props are its `props`.
-    interface ElementClass {
-        render(): Element
-    }
-    interface ElementAttributesProperty {
-        props: {}
-    }
     // The markup between a component's tags is its `children` prop, which a
     // component that takes some declares as `children?: JSX.Children` and
-    // shows with `{this.props.children}`.
+    // shows with `{props.children}`.
     interface ElementChildrenAttribute {
         children: {}
     }
@@ -50,8 +43,7 @@ declare namespace JSX {
     }
 
     type Attributes<E> = Properties<E> & Handlers<E> & {
-        // The field to put the element in: `ref={this.clock}`, with
-        // `clock!: HTMLButtonElement`.
+        // The variable to put the element in: `let clock!: HTMLButtonElement`.
         ref?: E
         children?: unknown
         // Which item of a list.map(...) the element is.
