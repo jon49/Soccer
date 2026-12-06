@@ -1,17 +1,16 @@
-// What the code compiled from .tsx closure components calls (compiler/, from
-// ../timer/src/tsx-closure). A component is a <template> cloned for each
+// What the code compiled from .tsx function components calls (compiler/, from
+// ../timer/src/tsx-context). A component is a <template> cloned for each
 // instance; the elements it changes carry an `x` attribute until getXElements
 // picks them up, and its event handlers are `_click="name"` attributes that
 // one listener on the document dispatches to the nearest `[data-root]`
 // element's `app`: the instance's context.
 //
 // The compiler lifts a component's functions out of it, to module level, as
-// `(context) => (...args) => ...`: made once, and handed an instance's context
-// (`$`) when one is needed. The context is one plain object, the instance's
-// state: what the lifted code reads of the component's variables, its
-// handlers (`$on`, the component's own table of lifted functions) and its
-// Bound. That, and the elements it changes, is all an instance keeps. A
-// handler's closure is made when the event comes, and dropped after it runs.
+// plain functions made once, that take an instance's context (`$`) first. The
+// context is one plain object, the instance's state: what the lifted code
+// reads of the component's variables, its handlers (`$on`, the component's own
+// table of lifted functions) and its Bound. That, and the elements it
+// changes, is all an instance keeps.
 //
 // Soccer's changes to ../timer's runtime:
 // - Handlers may be async (they read and save IndexedDB). They run one at a
@@ -23,8 +22,9 @@
 // - A form's submit never loads a page, and a link with a handler doesn't
 //   follow its href: its handler does what it does. After a submit, the page
 //   scrolls so the form stays where it was on the screen.
-// - `run($, name, fn, ...args)` runs a function as if the markup had, for
-//   code that decides what a tap does itself (match-select.js).
+// - `run($, name, fn, ...args)` runs `fn(...args)` as if the markup had run
+//   the handler `name` of `$`, for code that decides what a tap does itself
+//   (match-select.js).
 // - The markup between a component's tags (`<Help>...</Help>`) is made by
 //   the component that wrote it, with its bindings and handlers
 //   (`withContent`), and shown where the component puts `{props.children}`.
@@ -42,9 +42,9 @@ declare global {
   }
 }
 
-// A handler or hook, made once per component: given an instance's context,
-// the function to run.
-export type Action = ($: any) => (...args: any[]) => unknown;
+// A handler or hook, made once per component, which takes an instance's
+// context first.
+export type Action = ($: any, ...args: any[]) => unknown;
 
 // An instance's state. The compiler adds a field for each variable that
 // lifted code reads.
@@ -72,9 +72,9 @@ export interface Life {
 // A component, as code calls it.
 export type ComponentFn<P> = (props: P, life: Life) => JSX.Element;
 
-// `update` in a component: writes what changed into the instance's elements.
+// `update()` in a component: writes what changed into the instance's elements.
 export function update($: Context) {
-  return () => $.$bound?.update();
+  $.$bound?.update();
 }
 
 // A callback prop: after it runs (and, if it's async, finishes), the
@@ -126,7 +126,7 @@ function dispatch(e: Event) {
   }
   let action = $?.$on[name];
   if (!action) return console.warn(`No action ${name} for`, el);
-  run($, name, action($), e, el);
+  run($, name, action, $, e, el);
   if (e.type === "submit") keepInPlace(el as HTMLElement);
 }
 
@@ -422,9 +422,9 @@ let mountedAlready = new WeakSet<Context>();
 export function mounted(root: Element) {
   for (let el of [root, ...root.querySelectorAll("[data-root]")]) {
     let $ = el.app;
-    if (!$ || mountedAlready.has($)) continue;
+    if (!$?.$on.$mount || mountedAlready.has($)) continue;
     mountedAlready.add($);
-    $.$on.$mount?.($)();
+    $.$on.$mount($);
   }
 }
 
@@ -433,7 +433,7 @@ export function mounted(root: Element) {
 export function destroy(root: Element) {
   for (let el of [root, ...root.querySelectorAll("[data-root]")]) {
     let $ = el.app;
-    $?.$on.$destroy?.($)();
+    $?.$on.$destroy?.($);
   }
 }
 

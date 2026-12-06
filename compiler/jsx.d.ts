@@ -54,13 +54,12 @@ declare namespace JSX {
         form?: string
         rel?: string
         role?: string
-        // Soccer's: attributes whose DOM property is named differently, or
-        // that have none.
+        // Attributes whose DOM property is named differently, or that have none.
         popovertarget?: string
         popovertargetaction?: "show" | "hide" | "toggle"
         maxlength?: number | string
         readonly?: boolean
-        // The element's HTML, set as it is (runtime.ts).
+        // Soccer's: the element's HTML, set as it is (runtime.ts).
         innerHTML?: string
         [data: `data-${string}`]: Value
         [aria: `aria-${string}`]: Value

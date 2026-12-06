@@ -1,5 +1,10 @@
 # Soccer's changes to the tsx-closure compiler
 
+> Timer took these changes into tsx-context (timer `424eb2c`), the compiler
+> soccer now uses, which also gives lifted functions the context as their
+> first argument in place of returning a closure. This note stays as the
+> record of what soccer changed and why.
+
 What soccer changed in the compiler from `../timer/src/tsx-closure/compiler`
 (timer commit `57428e6`), and why, for whoever keeps the timer's copy. Soccer
 converted its pages from tsx-class components (branch `tsx-class`) to

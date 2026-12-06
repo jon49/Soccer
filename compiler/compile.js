@@ -1,17 +1,17 @@
 // Compiles the components in a .tsx file, written as tsx-action's are, into
 // code whose instances hold no closures. A component's functions, and the
-// code in its markup, are lifted out of it to module level, as
-// `function name($) { return (...args) => ... }`: made once, and handed an
-// instance's context `$` when they're needed. The context is one plain
-// object; each of the component's variables that lifted code reads becomes a
-// field of it (`count` becomes `$.count`), and a reference to one of its
-// functions becomes that function, given the context (`toggle` becomes
-// `toggle($)`). The markup becomes a <template>, the elements the code
-// touches get an `x` attribute that getXElements collects, and event handlers
-// become `_click="name"` attributes that look the function up in the
-// component's table. What the markup shows becomes a spec of lifted getters,
-// made once, and what it shows that nothing can change is written once and
-// forgotten.
+// code in its markup, are lifted out of it to module level as plain
+// functions, made once, that take an instance's context `$` as their first
+// argument. The context is one plain object; each of the component's
+// variables that lifted code reads becomes a field of it (`count` becomes
+// `$.count`). A call `save(patch)` becomes `save($, patch)`, and a function
+// passed on as a value (`setTimeout(ring, ...)`) becomes
+// `(...$a) => ring($, ...$a)`, made only then. The
+// markup becomes a <template>, the elements the code touches get an `x`
+// attribute that getXElements collects, and event handlers become
+// `_click="name"` attributes that look the function up in the component's
+// table. What the markup shows becomes a spec of lifted getters, made once,
+// and what it shows that nothing can change is written once and forgotten.
 //
 //   export default function Timer(props: { id: number }, { update, onMount, onDestroy }: Life) {
 //       let state = "stopped" as TimerState
@@ -37,8 +37,11 @@
 //   ever mounted (`mount(document.body, App)`).
 // - Its Life is destructured. `onMount(fn)` and `onDestroy(fn)` are
 //   statements of their own at the top of the component.
-// - Its functions become arrow functions, so they can't use `this` or
-//   `arguments`. `$` is the compiler's.
+// - A component's functions can't use `arguments`, which the context would
+//   shift. `$` is the compiler's.
+// - Content between a component's tags (`<Help>...</Help>`) is the writer's
+//   markup, with its bindings and handlers, shown where the component puts
+//   `{props.children}`.
 // - Code run from the markup updates the component afterwards; anything else
 //   (a timeout, a tick) calls `update()`.
 //
@@ -210,32 +213,67 @@ class Module {
 
     rewrite(start, end, roots) {
         let edits = []
-        for (let root of roots) this.names(root, id => {
-            let to = this.replacement(id)
-            if (to != null) edits.push([id.getStart(this.sf), id.end, to])
-        })
+        for (let root of roots) this.names(root, id => edits.push(...this.edits(id)))
         let text = this.sf.text.slice(start, end)
-        for (let [s, e, t] of edits.sort((a, b) => b[0] - a[0])) text = text.slice(0, s - start) + t + text.slice(e - start)
+        // From the end, and where two start together, the insertion last, so
+        // that it goes before the other.
+        edits.sort((a, b) => b[0] - a[0] || (b[1] - b[0]) - (a[1] - a[0]))
+        for (let [s, e, t] of edits) text = text.slice(0, s - start) + t + text.slice(e - start)
         return text
     }
 
-    replacement(id) {
+    // How a name changes in lifted code, which has the context in `$`.
+    edits(id) {
         let cx = this.cx
         let s = this.resolve(id)
-        if (!s) return null
-        let to
-        if (cx.vars.has(s)) {
-            if (!cx.captured.has(s)) return null
-            to = `$.${id.text}`
-        } else if (cx.fns.has(s)) to = `${cx.fns.get(s).as}($)`
-        else if (cx.life.has(s)) {
+        if (!s) return []
+        let p = id.parent
+        let shorthand = ts.isShorthandPropertyAssignment(p) && p.name === id
+        let at = [id.getStart(this.sf), id.end]
+        let replace = to => [[...at, shorthand ? `${id.text}: ${to}` : to]]
+        if (cx.vars.has(s)) return cx.captured.has(s) ? replace(`$.${id.text}`) : []
+        let name, value
+        if (cx.fns.has(s)) {
+            name = cx.fns.get(s).as
+            value = `(...$a) => ${name}($, ...$a)`
+        } else if (cx.life.has(s)) {
             let what = cx.life.get(s)
             if (what !== "update") this.fail(id, `${what}(fn) goes at the top of a component, as a statement of its own`)
             this.use("update")
-            to = "update($)"
-        } else return null
-        let p = id.parent
-        return ts.isShorthandPropertyAssignment(p) && p.name === id ? `${id.text}: ${to}` : to
+            name = "update"
+            value = "() => update($)"
+        } else return []
+        // Called, it's given the context first; passed on, it's a function that does that.
+        if (ts.isCallExpression(p) && p.expression === id) {
+            let args = p.arguments
+            return [[...at, name], [args.pos, args.pos, args.length ? "$, " : "$"]]
+        }
+        return replace(bare(id) ? value : `(${value})`)
+    }
+
+    // `function name($, ...params) body`, from a function or arrow function,
+    // lifted out to module level.
+    lifted(name, fn) {
+        if (fn.asteriskToken) this.fail(fn, "a generator can't be lifted out of a component")
+        noArguments(this, fn)
+        let indent = indentOf(this.sf.text, fn.getStart(this.sf))
+        let async = fn.modifiers?.some(m => m.kind === ts.SyntaxKind.AsyncKeyword) ? "async " : ""
+        let types = fn.typeParameters ? `<${fn.typeParameters.map(t => this.text(t)).join(", ")}>` : ""
+        let params = this.rewrite(fn.parameters.pos, fn.parameters.end, fn.parameters).trim()
+        let type = fn.type ? `: ${this.text(fn.type)}` : ""
+        let body = ts.isBlock(fn.body) ? dedent(this.code(fn.body), indent)
+            : `{\n    return ${dedent(this.code(fn.body), indent)}\n}`
+        return `${async}function ${name}${types}(${params ? `$, ${params}` : "$"})${type} ${body}`
+    }
+
+    // Code written in place as a handler or a hook (`() => open = true`, or
+    // `props.onClose`), lifted out as a function that takes the context first.
+    callable(name, expr) {
+        let e = unparen(expr)
+        if (ts.isArrowFunction(e) || ts.isFunctionExpression(e)) return this.lifted(name, e)
+        let code = this.code(e)
+        if (!ts.isIdentifier(e) && !ts.isPropertyAccessExpression(e)) code = `(${code})`
+        return `function ${name}($, ...$a) {\n    return ${code}(...$a)\n}`
     }
 
     // The comments before a statement, at the indent of the code they go with.
@@ -252,7 +290,7 @@ class Module {
         let params = fn.parameters
         if (params.length > 2) this.fail(params[2], "a component takes its props and its Life")
         let cx = this.cx = {
-            vars: new Map(), fns: new Map(), life: new Map(), captured: new Set(), assigned: new Set(),
+            vars: new Map(), fns: new Map(), life: new Map(), captured: new Set(), assigned: new Set(), refs: new Set(),
             hooks: { $mount: [], $destroy: [] }, on: [], lifted: [],
         }
 
@@ -270,6 +308,7 @@ class Module {
         if (props) for (let id of bindingNames(props.name)) cx.vars.set(this.resolve(id), id.text)
         // The props, when they're one object.
         cx.props = props && ts.isIdentifier(props.name) ? this.resolve(props.name) : null
+        cx.propsParam = props
 
         // What's in the component: functions to lift, hooks, and the rest,
         // which runs for each instance.
@@ -278,13 +317,13 @@ class Module {
             if (s === ret) continue
             if (ts.isFunctionDeclaration(s) && s.name && s.body) {
                 if (s.asteriskToken) this.fail(s, "a generator can't be lifted out of a component")
-                cx.fns.set(this.resolve(s.name), { node: s, name: s.name.text })
+                cx.fns.set(this.resolve(s.name), { node: s, fn: s, name: s.name.text })
                 continue
             }
             let fnInit = liftable(s)
             if (fnInit) {
                 let name = s.declarationList.declarations[0].name
-                cx.fns.set(this.resolve(name), { node: s, name: name.text, init: fnInit })
+                cx.fns.set(this.resolve(name), { node: s, fn: fnInit, name: name.text })
                 continue
             }
             let hook = this.hook(s)
@@ -297,10 +336,7 @@ class Module {
             }
             setup.push(s)
         }
-        for (let f of cx.fns.values()) {
-            noThis(this, f.init ?? f.node)
-            f.as = this.claim(f.name)
-        }
+        for (let f of cx.fns.values()) f.as = this.claim(f.name)
 
         // What lifted code reads of the component's variables goes in the context.
         let lifted = [ret, ...[...cx.fns.values()].map(f => f.node), ...cx.hooks.$mount, ...cx.hooks.$destroy]
@@ -313,21 +349,24 @@ class Module {
         // The markup.
         let jsx = unparen(ret.expression)
         let nodes = ts.isJsxFragment(jsx) ? this.children(jsx) : [this.element(jsx)]
+
         let f = this.fragment(nodes, null)
 
         // Its hooks.
         for (let kind of ["$mount", "$destroy"]) {
-            let args = cx.hooks[kind]
-            if (!args.length) continue
-            let one = args.length === 1 && ts.isIdentifier(args[0]) && cx.fns.get(this.resolve(args[0]))
-            if (one) {
-                cx.on.push(`${kind}: ${one.as}`)
-                continue
+            let names = cx.hooks[kind].map(arg => {
+                let g = ts.isIdentifier(arg) && cx.fns.get(this.resolve(arg))
+                if (g) return g.as
+                let name = this.fresh(kind)
+                cx.lifted.push(this.callable(name, arg))
+                return name
+            })
+            if (!names.length) continue
+            let name = names[0]
+            if (names.length > 1) {
+                name = this.fresh(kind)
+                cx.lifted.push(`function ${name}($) {\n${names.map(n => `    ${n}($)`).join("\n")}\n}`)
             }
-            let name = this.fresh(kind)
-            let body = args.length === 1 ? this.code(args[0])
-                : `() => {\n${args.map(a => `        ;(${this.code(a)})()`).join("\n")}\n    }`
-            cx.lifted.push(`function ${name}($) {\n    return ${body}\n}`)
             cx.on.push(`${kind}: ${name}`)
         }
 
@@ -389,16 +428,9 @@ class Module {
         return { kind: what === "onMount" ? "$mount" : "$destroy", arg: call.arguments[0] }
     }
 
-    // A component's function, lifted out: `function name($) { return (...) => ... }`.
+    // A component's function, lifted out to module level.
     lift(f) {
-        let comments = this.comments(f.node, "")
-        if (f.init) return `${comments}function ${f.as}($) {\n    return ${this.code(f.init)}\n}`
-        let node = f.node
-        if (node.typeParameters) this.fail(node, "a component's function can't take type parameters")
-        let async = node.modifiers?.some(m => m.kind === ts.SyntaxKind.AsyncKeyword) ? "async " : ""
-        let params = this.rewrite(node.parameters.pos, node.parameters.end, node.parameters)
-        let type = node.type ? `: ${this.text(node.type)}` : ""
-        return `${comments}function ${f.as}($) {\n    return ${async}(${params})${type} => ${this.code(node.body)}\n}`
+        return this.comments(f.node, "") + this.lifted(f.as, f.fn)
     }
 
     // A variable statement in the component: a variable lifted code reads is
@@ -486,7 +518,7 @@ class Module {
             }
             if (ts.isIdentifier(n)) {
                 let s = this.resolve(n)
-                if (this.cx.vars.has(s) && !this.cx.assigned.has(s)) return
+                if (this.cx.vars.has(s) && !this.cx.assigned.has(s) && !this.cx.refs.has(s)) return
                 if (scope?.fixed?.has(n.text)) return
                 let d = s?.valueDeclaration
                 if (d && ts.isVariableDeclaration(d) && d.parent.flags & ts.NodeFlags.Const && d.parent.parent.parent === this.sf) return
@@ -523,7 +555,7 @@ class Module {
             else if (name === "ref") {
                 let s = ts.isIdentifier(expr) && this.resolve(expr)
                 if (component || !this.cx.vars.has(s)) this.fail(p, "ref={variable} goes on an element, with a variable of the component")
-                this.cx.assigned.add(s)
+                this.cx.refs.add(s)
                 attrs.push({ kind: "ref", name: expr.text })
             } else if (!component && /^on[a-z]/.test(name)) attrs.push({ kind: "event", name: name.slice(2), expr })
             else attrs.push({ kind: "dynamic", name, expr })
@@ -580,7 +612,8 @@ class Module {
         }
         if (!ts.isIdentifier(e) || e.text !== "children") return false
         let d = this.resolve(e)?.valueDeclaration
-        return !!d && ts.isBindingElement(d) && this.cx.vars.has(this.resolve(e))
+        let props = this.cx.propsParam
+        return !!d && !!props && ts.isBindingElement(d) && d.pos >= props.pos && d.end <= props.end
     }
 
     // One side of `&&` or `? :`: JSX, or nothing (null, undefined, false).
@@ -621,16 +654,18 @@ class Module {
 
     // --- Nodes into specs ---
 
-    // A lifted getter: given the context, and in a list the item and its index.
-    getter(scope, code) {
+    // A lifted getter: given the context, and in a list the item and its
+    // index. `wrap` changes the code it returns.
+    getter(scope, expr, wrap = code => code) {
+        let code = wrap(this.code(expr))
         if (code.startsWith("{")) code = `(${code})`
-        return scope?.params ? `($, ${scope.params}) => ${code}` : `$ => ${code}`
+        return `${arrow(scope)} => ${code}`
     }
 
     // A binding of an element's attribute or text, written once if nothing
     // can change it.
     bind(f, x, what, expr) {
-        let entry = `["${x}", ${JSON.stringify(what)}, ${this.getter(f.scope, this.code(expr))}]`
+        let entry = `["${x}", ${JSON.stringify(what)}, ${this.getter(f.scope, expr)}]`
         if (this.fixed(expr, f.scope)) f.once.push(entry)
         else f.entries.push(entry)
     }
@@ -669,7 +704,7 @@ class Module {
                 if (f.scope) this.fail(node.node, "{props.children} can't go in a block or in content")
                 if (!this.fixed(node.expr, null)) this.fail(node.node, "{props.children} needs props that are never reassigned")
                 let x = this.next("s")
-                f.once.push(`["${x}", "slot", ${this.getter(null, this.code(node.expr))}]`)
+                f.once.push(`["${x}", "slot", ${this.getter(null, node.expr)}]`)
                 html += `<template x="${x}"></template>`
             } else if (node.type === "expr") {
                 let x = this.next("t")
@@ -684,8 +719,7 @@ class Module {
             } else if (node.type === "if") {
                 let x = this.next("b")
                 this.use("when")
-                let test = this.code(node.test)
-                let args = [this.getter(f.scope, node.not ? `!(${test})` : test), this.make(node.yes, f.scope)]
+                let args = [this.getter(f.scope, node.test, test => node.not ? `!(${test})` : test), this.make(node.yes, f.scope)]
                 if (node.no) args.push(this.make(node.no, f.scope))
                 f.entries.push(`["${x}", when(${args.join(", ")})]`)
                 html += `<template x="${x}"></template>`
@@ -698,8 +732,8 @@ class Module {
                 // Without a key, an item is its own key, so it never changes.
                 let names = bindingNames(node.pattern.name).map(id => id.text)
                 let scope = { params, each: true, names: new Set([...names, ...(node.index ? [node.index] : [])]), fixed: new Set(node.key ? [] : names) }
-                let key = node.key ? this.getter(scope, this.code(node.key)) : "null"
-                f.entries.push(`["${x}", each(${this.getter(f.scope, this.code(node.list))}, ${key}, ${this.make(node.children, scope)})]`)
+                let key = node.key ? this.getter(scope, node.key) : "null"
+                f.entries.push(`["${x}", each(${this.getter(f.scope, node.list)}, ${key}, ${this.make(node.children, scope)})]`)
                 html += `<template x="${x}"></template>`
             }
         }
@@ -757,7 +791,7 @@ class Module {
             if (uses) this.fail(a.expr, `a handler in a list item can't use ${name}: it's lifted out once for every item`)
         }
         let name = this.fresh(a.name)
-        this.cx.lifted.push(`function ${name}($) {\n    return ${this.code(a.expr)}\n}`)
+        this.cx.lifted.push(this.callable(name, a.expr))
         this.cx.on.push(name)
         return name
     }
@@ -767,7 +801,7 @@ class Module {
     make(nodes, scope) {
         if (!nodes) return "undefined"
         if (nodes.length === 1 && nodes[0].type === "element" && nodes[0].component) {
-            return scope?.params ? `($, ${scope.params}) => ${this.call(nodes[0], scope)}` : `$ => ${this.call(nodes[0], scope)}`
+            return `${arrow(scope)} => ${this.call(nodes[0], scope)}`
         }
         let f = this.fragment(nodes, scope ?? { params: "", names: new Set() })
         return `{ t: $t${f.t}, b: ${f.b}${f.once ? `, o: ${f.once}` : ""} }`
@@ -791,7 +825,7 @@ class Module {
                 props.push(a.name === code ? a.name : `${key(a.name)}: ${code}`)
             }
         }
-        if (!node.children.some(x => x.value !== lineBreak)) return `${node.tag}(${props.length ? `{ ${props.join(", ")} }` : "{}"})`
+        if (!hasContent(node)) return `${node.tag}(${props.length ? `{ ${props.join(", ")} }` : "{}"})`
         if (scope?.params || scope?.content) this.fail(node.node, `<${node.tag}> with content can't go in a list item or in other content`)
         let c = this.fragment(node.children, { params: "", names: new Set(), content: true }, true)
         this.use("withContent")
@@ -810,18 +844,39 @@ function liftable(s) {
     return ts.isArrowFunction(init) || ts.isFunctionExpression(init) ? init : undefined
 }
 
-// A lifted function becomes an arrow function, which has no `this` or
-// `arguments` of its own.
-function noThis(m, node) {
-    if (ts.isFunctionExpression(node)) return
+// `arguments` in a lifted function would have the context first, and in an
+// arrow function it was the component's.
+function noArguments(m, fn) {
     let visit = n => {
-        if (n.kind === ts.SyntaxKind.ThisKeyword || (ts.isIdentifier(n) && n.text === "arguments")) {
-            m.fail(n, "a component's function is lifted out as an arrow function, so it can't use this or arguments")
-        }
+        if (ts.isIdentifier(n) && n.text === "arguments") m.fail(n, "a function that's lifted out with the context can't use arguments")
         if (ts.isFunctionDeclaration(n) || ts.isFunctionExpression(n) || ts.isClassLike(n)) return
         ts.forEachChild(n, visit)
     }
-    ts.forEachChild(node, visit)
+    ts.forEachChild(fn, visit)
+}
+
+// Whether a function passed on as a value can be written as an arrow
+// function as it is, without parentheses.
+function bare(id) {
+    let p = id.parent
+    return (ts.isCallExpression(p) || ts.isNewExpression(p)) && p.expression !== id
+        || ts.isPropertyAssignment(p) || ts.isShorthandPropertyAssignment(p) || ts.isVariableDeclaration(p)
+        || ts.isArrayLiteralExpression(p) || ts.isReturnStatement(p) || ts.isJsxExpression(p)
+}
+
+// A lifted getter's parameters: `$`, and in a list `($, item, index)`.
+function arrow(scope) {
+    return scope?.params ? `($, ${scope.params})` : "$"
+}
+
+// Whether a component has markup between its tags.
+function hasContent(node) {
+    return node.children.some(x => x.value !== lineBreak)
+}
+
+// Takes `indent` off the start of each line after the first.
+function dedent(text, indent) {
+    return text.split("\n").map((line, i) => i && line.startsWith(indent) ? line.slice(indent.length) : line).join("\n")
 }
 
 // The names a declaration's name declares: `a`, or those in `{ a, b: [c] }`.
