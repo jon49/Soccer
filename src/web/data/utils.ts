@@ -99,14 +99,14 @@ export function when(b: any, s: any) {
       : undefined;
 }
 
-// Memoizes reads by key for one render.
+// Memoizes reads by key for one render. It keeps the promise, so reads asked
+// for at once (a Promise.all) share one.
 export class DbCache {
-  #cache = new Map<string, any>();
+  #cache = new Map<string, Promise<any>>();
 
-  async get<T>(key: string, fn: () => Promise<T>): Promise<T> {
-    if (this.#cache.has(key)) return this.#cache.get(key);
-    let value = await fn();
-    this.#cache.set(key, value);
+  get<T>(key: string, fn: () => Promise<T>): Promise<T> {
+    let value = this.#cache.get(key);
+    if (!value) this.#cache.set(key, (value = fn()));
     return value;
   }
 }
