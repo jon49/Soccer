@@ -7,8 +7,9 @@
 // `$.count`). A call `save(patch)` becomes `save($, patch)`, and a function
 // passed on as a value (`setTimeout(ring, ...)`) becomes
 // `(...$a) => ring($, ...$a)`, made only then. The
-// markup becomes a <template>, the elements the code touches get an `x`
-// attribute that getXElements collects, and event handlers become
+// markup becomes a <template>, the nodes the code touches are found by their
+// path from its root (or, where that can't be counted, by an `x` attribute
+// that getXElements collects), and event handlers become
 // `_click="name"` attributes that look the function up in the component's
 // table. What the markup shows becomes a spec of lifted getters, made once,
 // and what it shows that nothing can change is written once and forgotten.
@@ -53,8 +54,12 @@ const voidTags = new Set(["area", "base", "br", "col", "embed", "hr", "img", "in
 const identifier = /^[A-Za-z_$][\w$]*$/
 // A line break in a template literal's source, after a backslash, adds nothing to the string.
 const lineBreak = "\u0000"
+// Elements whose children the HTML parser may move or drop, so a child's
+// place in the template isn't its place in the copy.
+const unsafeParents = new Set(["table", "thead", "tbody", "tfoot", "tr", "colgroup", "select", "optgroup", "option", "datalist",
+    "pre", "textarea", "listing", "title", "script", "style", "template", "noscript", "iframe", "p"])
 // What the compiled code imports from the runtime, which a lifted function mustn't hide.
-const runtimeNames = ["Bound", "after", "clone", "each", "fill", "on", "once", "template", "update", "when", "withContent"]
+const runtimeNames = ["Bound", "after", "clone", "each", "fill", "follow", "on", "once", "template", "update", "when", "withContent"]
 
 export function compile(source, { file = "Component.tsx", runtime = "../compiler/runtime.ts" } = {}) {
     let sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
@@ -664,10 +669,29 @@ class Module {
 
     // A binding of an element's attribute or text, written once if nothing
     // can change it.
-    bind(f, x, what, expr) {
-        let entry = `["${x}", ${JSON.stringify(what)}, ${this.getter(f.scope, expr)}]`
-        if (this.fixed(expr, f.scope)) f.once.push(entry)
-        else f.entries.push(entry)
+    // `at`: its node in the spec, its path from the template's root (the
+    // index of each child on the way) where that can be counted, else its
+    // `x` name ("" for the root). By its path, an update finds it from the
+    // root, so that an instance keeps the root rather than each node it
+    // writes, and a copy of a template whose nodes all have paths isn't
+    // searched for its `x` names.
+    bind(f, at, what, expr) {
+        let getter = this.getter(f.scope, expr)
+        ;(this.fixed(expr, f.scope) ? f.once : f.entries).push(`[${at}, ${JSON.stringify(what)}, ${getter}]`)
+    }
+
+    // A placeholder <template> for what goes in at `place` (null if its
+    // place can't be counted), and how its spec entry names it.
+    placeholder(place, prefix) {
+        if (place) return { at: `[${place}]`, html: "<template></template>" }
+        let x = this.next(prefix)
+        return { at: `"${x}"`, html: `<template x="${x}"></template>` }
+    }
+
+    // A block's anchor: a comment in the template where its place can be
+    // counted, else a placeholder the runtime swaps for one.
+    anchor(place) {
+        return place ? { at: `[${place}]`, html: "<!---->" } : this.placeholder(null, "b")
     }
 
     // A template and its spec: the component's own, or a block's (in
@@ -680,7 +704,9 @@ class Module {
         let f = { refs: [], entries: [], once: [], scope, host: !single, named: new Set() }
         // Its template comes before those of the blocks in it.
         f.t = this.templates.push("") - 1
-        let html = single ? this.html(f, nodes[0], true) : this.nodes(f, nodes)
+        // Paths are from the root, so a template needs one, and the content
+        // between a component's tags has none of its own.
+        let html = single ? this.html(f, nodes[0], true, f.scope?.content ? null : []) : this.nodes(f, nodes, null)
         this.templates[f.t] = html.replace(/[\\`]|\$\{/g, m => "\\" + m).replaceAll(lineBreak, "\\\n")
         // Its spec comes after those of the blocks in it, which it names.
         f.b = this.spec(`$b`, f.entries)
@@ -696,36 +722,89 @@ class Module {
         return name
     }
 
-    nodes(f, nodes) {
-        let html = ""
-        for (let node of nodes) {
-            if (node.type === "text") html += node.value
-            else if (node.type === "slot") {
+    // `path`: the parent's, if its children's places can be counted.
+    nodes(f, nodes, path) {
+        let html = "", index = 0, text = false
+        // A child's path, until a block, slot or component, which can put
+        // any number of nodes in and so move the ones after it.
+        let at = () => path && [...path, index]
+        let one = () => {
+            index++
+            text = false
+        }
+        for (let i = 0; i < nodes.length;) {
+            let node = nodes[i]
+            if (node.type === "text" || node.type === "expr") {
+                let run = []
+                while (i < nodes.length && (nodes[i].type === "text" || nodes[i].type === "expr")) run.push(nodes[i++])
+                let exprs = run.filter(n => n.type === "expr")
+                let statics = run.filter(n => n.type === "text" && n.value !== lineBreak)
+                let place = at()
+                // Where its place can be counted, a run of text and values is
+                // the one text node the parser makes of it, in the template,
+                // and its binding writes the whole run. The template holds
+                // its text, or a space so that there's a node. Beside an
+                // entity, the parsed text isn't the source's, so each value
+                // is a placeholder swapped for a node of its own.
+                if (place && exprs.length && !statics.some(n => n.value.includes("&"))) {
+                    html += run.map(n => n.type === "text" ? n.value : "").join("") + (statics.length ? "" : " ")
+                    let parts = run.filter(n => n.value !== lineBreak)
+                    let code = parts.length === 1 ? this.code(exprs[0].expr)
+                        : parts.map(n => n.type === "expr" ? `((${this.code(n.expr)}) ?? "")` : JSON.stringify(n.value.replaceAll(lineBreak, ""))).join(" + ")
+                    // A string, even if the first part is a number.
+                    if (parts.length > 1 && parts[0].type === "expr") code = `"" + ${code}`
+                    if (code.startsWith("{")) code = `(${code})`
+                    let fixed = exprs.every(n => this.fixed(n.expr, f.scope))
+                    ;(fixed ? f.once : f.entries).push(`[[${place}], "data", ${arrow(f.scope)} => ${code}]`)
+                    one()
+                    continue
+                }
+                for (let n of run) {
+                    if (n.type === "text") {
+                        html += n.value
+                        // A run of text is one node; a line break the
+                        // template's source drops is none.
+                        if (n.value !== lineBreak && !text) {
+                            index++
+                            text = true
+                        }
+                        continue
+                    }
+                    // Named by its `x`: a placeholder the runtime swaps for a
+                    // text node, where a path would name the node itself.
+                    let p = this.placeholder(null, "t")
+                    this.bind(f, p.at, "data", n.expr)
+                    html += p.html
+                    one()
+                }
+                continue
+            }
+            i++
+            let place = at()
+            one()
+            if (node.type === "slot" || node.type === "if" || node.type === "each" || node.type === "element" && node.component) path = null
+            if (node.type === "slot") {
                 if (f.scope) this.fail(node.node, "{props.children} can't go in a block or in content")
                 if (!this.fixed(node.expr, null)) this.fail(node.node, "{props.children} needs props that are never reassigned")
-                let x = this.next("s")
-                f.once.push(`["${x}", "slot", ${this.getter(null, node.expr)}]`)
-                html += `<template x="${x}"></template>`
-            } else if (node.type === "expr") {
-                let x = this.next("t")
-                this.bind(f, x, "data", node.expr)
-                html += `<template x="${x}"></template>`
+                let p = this.placeholder(place, "s")
+                f.once.push(`[${p.at}, "slot", ${this.getter(null, node.expr)}]`)
+                html += p.html
             } else if (node.type === "element" && node.component) {
-                let x = this.next("c")
-                f.entries.push(`["${x}", "child", ${this.make([node], f.scope)}]`)
-                html += `<template x="${x}"></template>`
+                let p = this.placeholder(place, "c")
+                f.entries.push(`[${p.at}, "child", ${this.make([node], f.scope)}]`)
+                html += p.html
             } else if (node.type === "element") {
-                html += this.html(f, node, false)
+                html += this.html(f, node, false, place)
             } else if (node.type === "if") {
-                let x = this.next("b")
+                let p = this.anchor(place)
                 this.use("when")
                 let args = [this.getter(f.scope, node.test, test => node.not ? `!(${test})` : test), this.make(node.yes, f.scope)]
                 if (node.no) args.push(this.make(node.no, f.scope))
-                f.entries.push(`["${x}", when(${args.join(", ")})]`)
-                html += `<template x="${x}"></template>`
+                f.entries.push(`[${p.at}, when(${args.join(", ")})]`)
+                html += p.html
             } else if (node.type === "each") {
                 if (f.scope?.each) this.fail(node.node, "a list item can't hold another list")
-                let x = this.next("b")
+                let p = this.anchor(place)
                 this.use("each")
                 let pattern = this.text(node.pattern.name)
                 let params = node.index ? `${pattern}, ${node.index}` : pattern
@@ -733,14 +812,14 @@ class Module {
                 let names = bindingNames(node.pattern.name).map(id => id.text)
                 let scope = { params, each: true, names: new Set([...names, ...(node.index ? [node.index] : [])]), fixed: new Set(node.key ? [] : names) }
                 let key = node.key ? this.getter(scope, node.key) : "null"
-                f.entries.push(`["${x}", each(${this.getter(f.scope, node.list)}, ${key}, ${this.make(node.children, scope)})]`)
-                html += `<template x="${x}"></template>`
+                f.entries.push(`[${p.at}, each(${this.getter(f.scope, node.list)}, ${key}, ${this.make(node.children, scope)})]`)
+                html += p.html
             }
         }
         return html
     }
 
-    html(f, node, isRoot) {
+    html(f, node, isRoot, path) {
         let ref = node.attrs.find(a => a.kind === "ref")
         if (ref && f.scope) this.fail(node.node, f.scope.content ? "a ref can't go in a component's content" : "a ref can't go in a block")
         let soleText = node.children.length === 1 && node.children[0].type === "expr"
@@ -748,28 +827,36 @@ class Module {
         // In a component's content, an element with a handler names the
         // component it belongs to, which isn't the one it's in.
         let owned = f.scope?.content && node.attrs.some(a => a.kind === "event")
-        let x = isRoot ? "" : null
-        if (!isRoot && (ref || dynamic || owned)) {
+        // Named by its `x` only where it has no path.
+        let x = null
+        let at = isRoot ? `""` : path ? `[${path}]` : null
+        if (!at && (ref || dynamic || owned)) {
             // Named by its ref, else its name attribute, else a number.
             let named = node.attrs.find(a => a.kind === "static" && a.name === "name")?.value
             x = ref ? ref.name
                 : named && identifier.test(named) && !f.named.has(named) ? named
                 : this.next("e")
             f.named.add(x)
+            at = `"${x}"`
         }
-        if (ref) f.refs.push(`$.${ref.name} = ${isRoot ? "$root" : `$x.${x}`}`)
-        if (owned) f.once.push(`["${x}", "owner"]`)
+        if (ref && !isRoot && !x) this.use("follow")
+        if (ref) f.refs.push(`$.${ref.name} = ${isRoot ? "$root" : x ? `$x.${x}` : `follow($root, ${at})`}`)
+        if (owned) f.once.push(`[${at}, "owner"]`)
 
         let attrs = []
         if (x) attrs.push(`x="${x}"`)
         for (let a of node.attrs) {
             if (a.kind === "static") attrs.push(a.value === true ? a.name : `${a.name}="${a.value.replace(/"/g, "&quot;")}"`)
-            else if (a.kind === "dynamic") this.bind(f, x, a.name, a.expr)
+            else if (a.kind === "dynamic") this.bind(f, at, a.name, a.expr)
             else if (a.kind === "event") attrs.push(`_${a.name}="${this.handler(f, a)}"`)
         }
         let inner = ""
-        if (soleText) this.bind(f, x, "text", node.children[0].expr)
-        else inner = this.nodes(f, node.children)
+        if (soleText) {
+            this.bind(f, at, "text", node.children[0].expr)
+            // A space, so that the first write sets a text node's data
+            // rather than making one.
+            if (!unsafeParents.has(node.tag)) inner = " "
+        } else inner = this.nodes(f, node.children, unsafeParents.has(node.tag) ? null : path)
         if (isRoot && !f.scope) attrs.unshift("data-root")
         let open = `<${node.tag}${attrs.map(a => " " + a).join("")}>`
         return voidTags.has(node.tag) ? open : `${open}${inner}</${node.tag}>`
