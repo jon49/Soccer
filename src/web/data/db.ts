@@ -1,5 +1,6 @@
 import {
   createStore,
+  clear as clear1,
   delMany as delMany1,
   getMany as getMany1,
   keys,
@@ -13,48 +14,36 @@ import { reject } from "./validation.js";
 
 // The records (the keys that are arrays: ["team", 1], ["player-game", ...])
 // this page has read or written, so reading one again doesn't go to
-// IndexedDB. Like IndexedDB, each read gets its own copy. A write that goes
-// around set/update/setMany/delMany calls forget(), and other tabs hear of
-// each write on a BroadcastChannel.
+// IndexedDB. Like IndexedDB, each read gets its own copy. Every write goes
+// through this file, so the cache sees it; one it can't follow record by
+// record (transaction(), clear()) empties it. Only one tab is expected:
+// another tab's writes aren't seen.
 let cache = new Map<string, unknown>();
 // Counts writes, so a read that a write overtook doesn't cache what it read.
 let writes = 0;
-let channel = typeof BroadcastChannel === "undefined" ? undefined : new BroadcastChannel("db");
-if (channel) channel.onmessage = (e) => drop(e.data);
 
 let cacheKey = (key: IDBValidKey) => (Array.isArray(key) ? JSON.stringify(key) : undefined);
 
-// Drops `keys` (their cache keys) from the cache, or everything.
-function drop(keys: string[] | null) {
+function forget() {
   writes++;
-  if (keys) for (let k of keys) cache.delete(k);
-  else cache.clear();
-}
-
-// After a write the cache didn't see, here and in the other tabs.
-export function forget() {
-  drop(null);
-  channel?.postMessage(null);
+  cache.clear();
 }
 
 function cacheWrites(entries: [IDBValidKey, unknown][]) {
   writes++;
-  let keys: string[] = [];
   for (let [key, value] of entries) {
     let k = cacheKey(key);
     if (k === undefined) continue;
-    keys.push(k);
     if (value === undefined) cache.delete(k);
     else cache.set(k, structuredClone(value));
   }
-  if (keys.length) channel?.postMessage(keys);
 }
 
 function uncache(keys: IDBValidKey[]) {
-  let ks = keys.map(cacheKey).filter((x) => x !== undefined);
-  if (ks.length) {
-    drop(ks);
-    channel?.postMessage(ks);
+  writes++;
+  for (let key of keys) {
+    let k = cacheKey(key);
+    if (k !== undefined) cache.delete(k);
   }
 }
 
@@ -94,6 +83,12 @@ async function setMany(entries: [IDBValidKey, any][]) {
 async function delMany(keys: IDBValidKey[]) {
   uncache(keys);
   await delMany1(keys);
+}
+
+// Deletes everything.
+async function clear() {
+  forget();
+  await clear1();
 }
 
 // A key as "updated" queues it: an array as JSON, anything but a string or
@@ -196,7 +191,19 @@ function open<T>(
   return store(mode, callback);
 }
 
-export { update, set, setAll, get, getMany, setMany, keys, delMany, transaction, promisifyRequest };
+export {
+  update,
+  set,
+  setAll,
+  clear,
+  get,
+  getMany,
+  setMany,
+  keys,
+  delMany,
+  transaction,
+  promisifyRequest,
+};
 
 export const themes = ["dark", "light", null] as const;
 export type Theme = (typeof themes)[number];
