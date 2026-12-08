@@ -1,18 +1,100 @@
 import {
   createStore,
-  delMany,
-  get as get1,
-  getMany,
+  delMany as delMany1,
+  getMany as getMany1,
   keys,
   promisifyRequest,
-  setMany,
+  setMany as setMany1,
   set as set1,
   update as update1,
   type UseStore,
 } from "idb-keyval";
 import { reject } from "./validation.js";
 
-const get: DBGet = get1;
+// The records (the keys that are arrays: ["team", 1], ["player-game", ...])
+// this page has read or written, so reading one again doesn't go to
+// IndexedDB. Like IndexedDB, each read gets its own copy. A write that goes
+// around set/update/setMany/delMany calls forget(), and other tabs hear of
+// each write on a BroadcastChannel.
+let cache = new Map<string, unknown>();
+// Counts writes, so a read that a write overtook doesn't cache what it read.
+let writes = 0;
+let channel = typeof BroadcastChannel === "undefined" ? undefined : new BroadcastChannel("db");
+if (channel) channel.onmessage = (e) => drop(e.data);
+
+let cacheKey = (key: IDBValidKey) => (Array.isArray(key) ? JSON.stringify(key) : undefined);
+
+// Drops `keys` (their cache keys) from the cache, or everything.
+function drop(keys: string[] | null) {
+  writes++;
+  if (keys) for (let k of keys) cache.delete(k);
+  else cache.clear();
+}
+
+// After a write the cache didn't see, here and in the other tabs.
+export function forget() {
+  drop(null);
+  channel?.postMessage(null);
+}
+
+function cacheWrites(entries: [IDBValidKey, unknown][]) {
+  writes++;
+  let keys: string[] = [];
+  for (let [key, value] of entries) {
+    let k = cacheKey(key);
+    if (k === undefined) continue;
+    keys.push(k);
+    if (value === undefined) cache.delete(k);
+    else cache.set(k, structuredClone(value));
+  }
+  if (keys.length) channel?.postMessage(keys);
+}
+
+function uncache(keys: IDBValidKey[]) {
+  let ks = keys.map(cacheKey).filter((x) => x !== undefined);
+  if (ks.length) {
+    drop(ks);
+    channel?.postMessage(ks);
+  }
+}
+
+async function getMany<T = any>(keys: IDBValidKey[]): Promise<T[]> {
+  let ks = keys.map(cacheKey);
+  let hits = ks.map((k) =>
+    k !== undefined && cache.has(k) ? { v: structuredClone(cache.get(k)) } : undefined,
+  );
+  let missing = keys.filter((_, i) => !hits[i]);
+  if (!missing.length) return hits.map((x) => x!.v as T);
+  let before = writes;
+  let read = await getMany1<T>(missing);
+  let fresh = writes === before;
+  let m = 0;
+  return keys.map((_, i) => {
+    let hit = hits[i];
+    if (hit) return hit.v as T;
+    let value = read[m++];
+    let k = ks[i];
+    if (fresh && k !== undefined) cache.set(k, structuredClone(value));
+    return value;
+  });
+}
+
+const get: DBGet = async (key: IDBValidKey) => (await getMany([key]))[0];
+
+async function setMany(entries: [IDBValidKey, any][]) {
+  cacheWrites(entries);
+  try {
+    await setMany1(entries);
+  } catch (e) {
+    uncache(entries.map((x) => x[0]));
+    throw e;
+  }
+}
+
+async function delMany(keys: IDBValidKey[]) {
+  uncache(keys);
+  await delMany1(keys);
+}
 
 const _updated = async (key: IDBValidKey) => {
   await update1("updated", (val?: Updated) => {
@@ -40,7 +122,13 @@ function set<T>(key: string | any[], value: T, sync?: boolean): Promise<void>;
 async function set(key: string | any[], value: any, sync = true) {
   // Write before queueing: a sync that confirms this key in between then sees
   // the new value, differing from what it sent, and leaves the key queued.
-  await set1(key, value);
+  cacheWrites([[key, value]]);
+  try {
+    await set1(key, value);
+  } catch (e) {
+    uncache([key]);
+    throw e;
+  }
   if (sync && "_rev" in value) {
     await _updated(key);
   }
@@ -53,7 +141,9 @@ function update<K extends keyof DBAccessors>(
 ): Promise<void>;
 function update<T>(key: string, f: (val: T) => T, options?: { sync: boolean }): Promise<void>;
 async function update(key: string, f: (v: any) => any, options = { sync: true }) {
+  uncache([key]);
   await update1(key, f);
+  uncache([key]);
   if (options.sync) {
     let o: any = await get(key);
     if (o && "_rev" in o) {
@@ -75,7 +165,8 @@ function transaction<T>(
   callback: (store: IDBObjectStore) => T | PromiseLike<T>,
 ): Promise<T> {
   store ??= createStore("keyval-store", "keyval");
-  return store(mode, callback);
+  if (mode === "readonly") return store(mode, callback);
+  return store(mode, callback).finally(forget);
 }
 
 export { update, set, get, getMany, setMany, keys, delMany, transaction, promisifyRequest };

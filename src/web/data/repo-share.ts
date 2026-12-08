@@ -1,16 +1,10 @@
 // Sharing a team with other coaches: the local data (share-api.ts calls the
 // server). Used by sync, and by the Share page.
-import { createStore, promisifyRequest } from "idb-keyval";
-import { getMany, type Settings, type Teams } from "./db.js";
+import { getMany, promisifyRequest, transaction, type Settings, type Teams } from "./db.js";
 import { canonicalKey, keysInSpaces } from "./sync-logic.js";
 import { isTeamKey, pendingAfterMove, planTeamMove } from "./share-logic.js";
 
 /*** Local data ***/
-
-// The same database idb-keyval's default helpers use. Opening it directly
-// lets a team move happen in a single transaction, so a crash can't leave
-// half a team behind.
-const store = createStore("keyval-store", "keyval");
 
 // Moves personal team `from` into shared team `to` (see planTeamMove).
 // `rewrite` picks which of `from`'s keys carry over; anything else is
@@ -20,7 +14,8 @@ export function teamMoveLocal(
   to: string,
   rewrite: (key: unknown) => boolean,
 ): Promise<void> {
-  return store("readwrite", async (s) => {
+  // One transaction, so a crash can't leave half a team behind.
+  return transaction("readwrite", async (s) => {
     let allKeys = await promisifyRequest(s.getAllKeys());
     let teamKeys = allKeys.filter((x) => isTeamKey(x, from));
     let [values, teams, updated, settings] = await Promise.all([
@@ -57,7 +52,7 @@ export function teamMoveLocal(
 export async function spacesForget(removed: string[]): Promise<string[]> {
   if (!removed.length) return [];
   let names = await getMany<{ name?: string } | undefined>(removed.map((x) => ["team", x]));
-  await store("readwrite", async (s) => {
+  await transaction("readwrite", async (s) => {
     let [allKeys, updated, settings] = await Promise.all([
       promisifyRequest(s.getAllKeys()),
       promisifyRequest<Set<unknown> | undefined>(s.get("updated")),
