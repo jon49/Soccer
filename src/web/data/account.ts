@@ -5,6 +5,7 @@
 import { clear } from "idb-keyval";
 import { authFetch } from "@jon49/web/app/auth.js";
 import * as globalDb from "./global-model.js";
+import { forget } from "./db.js";
 import { afterSync } from "@jon49/web/app/sync-queue.js";
 
 const DELETE_URL = "/api/auth/v1/delete";
@@ -13,6 +14,7 @@ const DELETE_URL = "/api/auth/v1/delete";
 async function clearDevice() {
   let { theme } = await globalDb.settings();
   await clear();
+  forget();
   if (theme) await globalDb.setTheme(theme);
 }
 
