@@ -1,4 +1,4 @@
-import html from "html-template-tag-stream";
+import { html } from "../../../compiler/runtime.js";
 import type { Page } from "../app/page.js";
 
 // /web/ goes on to the Teams page.

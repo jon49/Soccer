@@ -85,18 +85,10 @@ export function playersShown<T extends TeamPlayer>(players: T[], show: PlayersSh
   });
 }
 
-// `s` when `b` is truthy (called with `b` if it's a function of one
-// argument); otherwise "" for a string, or undefined.
-export function when<S, T>(b: S | undefined, s: (a: S) => T): T | undefined;
-export function when<T>(b: any, s: T): T | undefined;
-export function when(b: any, s: any) {
-  return b
-    ? s instanceof Function && s.length
-      ? s(b)
-      : s
-    : typeof s === "string"
-      ? ""
-      : undefined;
+// `s` when `b` is truthy (called with `b` if it's a function), otherwise "":
+// what a view puts in its html`...` template.
+export function when<S>(b: S, s: string | ((a: NonNullable<S>) => string)): string {
+  return b ? (typeof s === "function" ? s(b as NonNullable<S>) : s) : "";
 }
 
 // Memoizes reads by key for one render.

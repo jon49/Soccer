@@ -1,39 +1,27 @@
-import { GameTimeCalculator, PlayerStateView } from "./shared.js";
+import { GameTimeCalculator, type PlayData } from "./shared.js";
 import { onDeckView } from "./_on-deck-view.js";
 import { outPlayersView } from "./_out-player-view.js";
 import { inPlayersView } from "./_in-play-players-view.js";
 import { notPlayingPlayersView } from "./_not-playing-players-view.js";
-import html from "html-template-tag-stream";
+import { html } from "../../../../compiler/runtime.js";
 import { statIds } from "../../data/repo-player-game.js";
 import { when } from "../../data/utils.js";
 import { helpView } from "../_help-views.js";
 
-export default async function playMatchView(state: PlayerStateView) {
-  let [
+export default function playMatchView(data: PlayData) {
+  let {
+    queryTeamGame,
     isGameInPlay,
     inPlayPlayers,
     gameCalc,
-    playersOnDeck,
+    onDeckPlayers: playersOnDeck,
     outPlayers,
     notPlayingPlayers,
     isGameEnded,
     isGamePaused,
-    { stats },
+    stats,
     team,
-  ] = await Promise.all([
-    state.isGameInPlay(),
-    state.inPlayPlayers(),
-    state.gameCalc(),
-    state.onDeckPlayers(),
-    state.outPlayers(),
-    state.notPlayingPlayers(),
-    state.isGameEnded(),
-    state.isGamePaused(),
-    state.stats(),
-    state.team(),
-  ]);
-
-  let queryTeamGame = state.queryTeamGame;
+  } = data;
 
   let countOnDeckPlayersWithPosition = playersOnDeck.filter(
     (x) => x.status.targetPosition != null,
@@ -49,30 +37,31 @@ export default async function playMatchView(state: PlayerStateView) {
   // tapped gets the goal (match-select.js); otherwise it just adds a point.
   let creditScorer = stats.find((x) => x.id === statIds.Goal)?.active;
 
+  let clock = html`<span _load="gameTimer"
+        $${when(isGamePaused, () => `data-flash data-start="${gameCalc.getLastEndTime()}"`)}
+        $${when(isGameInPlay, `data-start="${gameCalc.getLastStartTime()}" data-total="${gameCalc.total()}"`)}
+        $${when(isGameEnded, `data-static data-total="${gameCalc.total()}"`)}>00:00</span>`;
+
   return html`
 <header class=match-bar>
     <a class=match-back href="?${queryTeamGame}" aria-label="Back to game">&lsaquo;</a>
-    ${
+    $${
       creditScorer
-        ? html`<button type=button class=score data-status=score aria-label="Our points ${points}. Tap, then tap the scorer. Press and hold to take a goal back.">${scoreView("Us", points)}</button>`
+        ? html`<button type=button class=score data-status=score aria-label="Our points ${points}. Tap, then tap the scorer. Press and hold to take a goal back.">$${scoreView("Us", points)}</button>`
         : html`<button
         type=button
         class=score
         _click=scorePoint
         aria-label="Our points ${points}. Press and hold to take a point back."
-        >${scoreView("Us", points)}</button>`
+        >$${scoreView("Us", points)}</button>`
     }
     <span aria-hidden=true>&ndash;</span>
-    ${opponentPointsView(gameCalc)}
+    $${opponentPointsView(gameCalc)}
 
-    ${() => {
-      let clock = html`<span _load="gameTimer"
-        $${when(isGamePaused, () => `data-flash data-start="${gameCalc.getLastEndTime()}"`)}
-        $${when(isGameInPlay, `data-start="${gameCalc.getLastStartTime()}" data-total="${gameCalc.total()}"`)}
-        $${when(isGameEnded, `data-static data-total="${gameCalc.total()}"`)}>00:00</span>`;
+    $${
       // Tapping the clock starts or pauses the game.
-      return isGameEnded
-        ? html`<span class=match-clock>${clock}</span>`
+      isGameEnded
+        ? html`<span class=match-clock>$${clock}</span>`
         : html`
     <button
         id=gameStatus
@@ -80,9 +69,9 @@ export default async function playMatchView(state: PlayerStateView) {
         class=match-clock
         _click="${isGameInPlay ? "pauseGame" : "startGame"}"
         aria-label="${isGameInPlay ? "Pause" : "Start"} the game"
-        >${clock}<small>tap to ${isGameInPlay ? "pause" : "start"}</small></button>`;
-    }}
-    ${when(
+        >$${clock}<small>tap to ${isGameInPlay ? "pause" : "start"}</small></button>`
+    }
+    $${when(
       countOnDeckPlayersWithPosition > 0,
       () => html`
     <button
@@ -113,10 +102,10 @@ export default async function playMatchView(state: PlayerStateView) {
         aria-label="How to run the match">?</button>
 </header>
 
-${matchHelp(creditScorer)}
+$${matchHelp(creditScorer)}
 
 <div class=match-body>
-<section class="match-field pitch" aria-label="On field">${inPlayersView(state)}</section>
+<section class="match-field pitch" aria-label="On field">$${inPlayersView(data)}</section>
 
 <aside id=matchBench class=match-bench>
     <div class=match-targets>
@@ -124,7 +113,7 @@ ${matchHelp(creditScorer)}
         <button type=button class=drop-target data-target=bench>Bench</button>
         <button type=button class=drop-target data-target=notPlaying>Not playing</button>
         <button type=button class="drop-target score-only" data-target=noScorer>No scorer</button>
-        ${when(
+        $${when(
           team.basketballMode,
           () => html`
             <div class="score-points score-only" role="radiogroup" aria-label="Points">
@@ -137,7 +126,7 @@ ${matchHelp(creditScorer)}
     </div>
     <div class=match-bench-head>
         <h2>Bench (${countOnDeckWithNoPosition + outPlayers.length})</h2>
-        ${when(
+        $${when(
           playersExist,
           () => html`
             <button
@@ -153,15 +142,15 @@ ${matchHelp(creditScorer)}
     </div>
 
     <div class=bench-scroll>
-    <ul id=onDeckList class=bench-list>${onDeckView(state)}</ul>
-    <ul id=outPlayersList class=bench-list>${outPlayersView(state)}</ul>
+    <ul id=onDeckList class=bench-list>${onDeckView(data)}</ul>
+    <ul id=outPlayersList class=bench-list>${outPlayersView(data)}</ul>
 
-    ${when(
+    $${when(
       notPlayingPlayers.length,
       () => html`
     <details>
         <summary>Not playing (${notPlayingPlayers.length})</summary>
-        <ul id=notPlayingList class=bench-list>${notPlayingPlayersView(state)}</ul>
+        <ul id=notPlayingList class=bench-list>${notPlayingPlayersView(data)}</ul>
     </details>`,
     )}
     </div>
@@ -186,7 +175,7 @@ function matchHelp(creditScorer: boolean | undefined) {
         <li><strong>Take a player off:</strong> tap them, then
         <strong>Bench</strong>. <strong>Not playing</strong> is for anyone
         sitting out the whole game.</li>
-        <li><strong>Score:</strong> ${
+        <li><strong>Score:</strong> $${
           creditScorer
             ? html`
                 tap <strong>Us</strong>, then the player who scored, or <strong>No scorer</strong>.
@@ -214,7 +203,7 @@ type=button
 class="score score-them"
 _click=oPointsIncPlay
 aria-label="Opponent points ${gameCalc.gameState.opponentPoints}. Press and hold to take a point back."
->${scoreView("Them", gameCalc.gameState.opponentPoints)}</button>`;
+>$${scoreView("Them", gameCalc.gameState.opponentPoints)}</button>`;
 }
 
 function scoreView(label: string, points: number) {

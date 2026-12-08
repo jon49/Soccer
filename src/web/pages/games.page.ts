@@ -1,7 +1,7 @@
 import type { Game, GameState, Team, TeamId } from "../data/db.js";
 import type { Actions, Page } from "../app/page.js";
 import { replace } from "@jon49/web/app/dom.js";
-import html from "html-template-tag-stream";
+import { html } from "../../../compiler/runtime.js";
 import { teamGet, teamSave, gameStatesGet } from "../data/repo-team.js";
 import { publishTeamSchedule, getScheduleUrl } from "../data/repo-schedule.js";
 import {
@@ -23,7 +23,7 @@ import {
 } from "../data/validation.js";
 import { queryTeamIdValidator } from "../data/validators.js";
 import { validate, validateObject } from "promise-validation";
-import { helpView, setupGuideView } from "./_help-views.js";
+import { helpView, setupGuide, setupGuideView, type SetupGuide } from "./_help-views.js";
 import { teamNav } from "./_shared-views.js";
 
 interface GameView {
@@ -31,12 +31,12 @@ interface GameView {
   gameStates: Map<number, GameState>;
 }
 
-async function start(query: any): Promise<GameView> {
+async function start(query: any) {
   let { teamId } = await validateObject(query, queryTeamIdValidator);
   let team = await teamGet(teamId);
-  let states = await gameStatesGet(teamId, team.games);
+  let [states, guide] = await Promise.all([gameStatesGet(teamId, team.games), setupGuide(team)]);
   let gameStates = new Map(states.map((x) => [x.gameId, x]));
-  return { team, gameStates };
+  return { team, gameStates, guide };
 }
 
 // A game sinks to the bottom of the list a day after it's played — games on
@@ -52,14 +52,14 @@ function orderedGames(games: Game[]): Game[] {
   return [...sorted.filter(isUpcoming), ...sorted.filter((x) => !isUpcoming(x))];
 }
 
-function render({ team, gameStates }: GameView) {
+function render({ team, gameStates, guide }: GameView & { guide: SetupGuide }) {
   return html`
 <h2>${team.name}</h2>
 
-${setupGuideView(team, "game")}
+$${setupGuideView(guide, "game")}
 
-${helpView(
-  html`
+$${helpView(
+    html`
     <p>
       Add each game on your schedule with the form at the bottom. Tap a game to open it, then
       <strong>Open match</strong> to run it from the sideline. <em>Edit</em> on a card changes its date,
@@ -75,13 +75,13 @@ ${helpView(
       time a game ends; tap <em>Republish</em> after other changes.
     </p>
   `,
-)}
+  )}
 
 <div id=scheduleShare>
-    ${getScheduleShareView(team)}
+    $${getScheduleShareView(team)}
 </div>
 
-${gamesView({ team, gameStates })}
+$${gamesView({ team, gameStates })}
 
 <h3>Add a game</h3>
 
@@ -166,16 +166,16 @@ function getGameView(
   let past = !isUpcoming(game);
   return html`<li id=game${id} class="game-card$${isNext ? " is-next" : ""}$${past ? " is-past" : ""}">
     <a class=game-card-main href="/web/match?$${teamQuery}&gameId=${id}">
-        <span>${when(
+        <span>$${when(
           isNext,
           () => html`<span class="game-next-tag">Next</span> `,
-        )}${formatGameDate(game.date)}${when(game.time, (time) => ` · ${formatGameTime(time)}`)}</span>
+        )}${formatGameDate(game.date)}$${when(game.time, (time) => ` · ${formatGameTime(time)}`)}</span>
         <span class=game-opponent>vs ${game.opponent}</span>
-        ${when(game.location, (location) => html`<span class=game-where>${location}</span>`)}
+        $${when(game.location, (location) => html`<span class=game-where>${location}</span>`)}
     </a>
     <span class=game-side>
         <span class=badge>${game.home ? "Home" : "Away"}</span>
-        ${when(score, (score) => html`<span class=game-score>${score}</span>`)}
+        $${when(score, (score) => html`<span class=game-score>${score}</span>`)}
     </span>
     <details class=game-edit>
         <summary aria-label="Edit the game vs ${game.opponent}">&#9998; Edit</summary>
@@ -244,7 +244,8 @@ const actions: Actions = {
     await teamSave(team);
 
     // The whole list, so the new game lands in date order.
-    await replace(gamesViewFor(team), setupGuideView(team, "game"));
+    let [games, guide] = await Promise.all([gamesViewFor(team), setupGuide(team)]);
+    await replace(games, setupGuideView(guide, "game"));
     return "Saved!";
   },
 
@@ -277,7 +278,7 @@ const actions: Actions = {
     await teamSave(team);
 
     // The whole list, so a game whose date changed moves into place.
-    await replace(gamesViewFor(team));
+    await replace(await gamesViewFor(team));
     return "Saved!";
   },
 
@@ -286,7 +287,7 @@ const actions: Actions = {
     let team = await teamGet(teamId);
     await publishTeamSchedule(team);
 
-    await replace(html`<div id=scheduleShare>${getScheduleShareView(team)}</div>`);
+    await replace(html`<div id=scheduleShare>$${getScheduleShareView(team)}</div>`);
     return "Saved!";
   },
 };
@@ -294,7 +295,7 @@ const actions: Actions = {
 export default {
   async render({ query }) {
     return {
-      main: renderMain(query),
+      main: await renderMain(query),
       nav: teamNav((await validateObject(query, queryTeamIdValidator)).teamId),
       title: "Games",
     };

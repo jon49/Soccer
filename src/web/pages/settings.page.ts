@@ -1,6 +1,6 @@
 import { entries } from "idb-keyval";
 import * as globalDb from "../data/global-model.js";
-import html from "html-template-tag-stream";
+import { html } from "../../../compiler/runtime.js";
 import { reject, when } from "../data/utils.js";
 import { loginView } from "../app/layout.js";
 import type { Actions, Page } from "../app/page.js";
@@ -54,9 +54,9 @@ const render = async () => {
 <p><button type=button class="nc-button" _click=exportData>Download data as JSON</button></p>
 <p>Saves all synced app data to a JSON file on your device.</p>
 
-${localDataView(loggedIn, updated.length)}
+$${localDataView(loggedIn, updated.length)}
 
-${accountView(loggedIn)}
+$${accountView(loggedIn)}
 `;
 };
 
@@ -187,7 +187,7 @@ const actions: Actions = {
 
 export default {
   async render() {
-    return { main: render(), title: "Settings" };
+    return { main: await render(), title: "Settings" };
   },
   actions,
 } satisfies Page;

@@ -1,9 +1,13 @@
 import type {
   InPlayPlayer,
+  NotPlayingPlayer,
   OnDeckPlayer,
+  OutPlayer,
   PlayerGame,
   PlayerGameStatus,
   PlayerStatus,
+  Stat,
+  Team,
   TeamPlayer,
   GameState,
   TeamId,
@@ -18,7 +22,7 @@ import {
   isOutPlayer,
 } from "./state-logic.js";
 import { fairShareRatio, staleAfterMs } from "./player-state-logic.js";
-import html from "html-template-tag-stream";
+import { html } from "../../../../compiler/runtime.js";
 import {
   playerGameAllGet,
   playerGameSave,
@@ -254,57 +258,106 @@ export class PlayerStateView {
     return `data-fair-share="${fairShare}" data-shade-scale="${scale}"`;
   }
 
+  // Everything the play view shows, read before it's drawn.
+  async playData(): Promise<PlayData> {
+    let [
+      team,
+      { stats },
+      { positions },
+      gameCalc,
+      isGameInPlay,
+      isGameEnded,
+      isGamePaused,
+      inPlayPlayers,
+      onDeckPlayers,
+      outPlayers,
+      notPlayingPlayers,
+      staleAfterMs,
+      fairShareAttrs,
+    ] = await Promise.all([
+      this.team(),
+      this.stats(),
+      this.positions(),
+      this.gameCalc(),
+      this.isGameInPlay(),
+      this.isGameEnded(),
+      this.isGamePaused(),
+      this.inPlayPlayers(),
+      this.onDeckPlayers(),
+      this.outPlayers(),
+      this.notPlayingPlayers(),
+      this.staleAfterMs(),
+      this.fairShareAttrs(),
+    ]);
+    return {
+      queryTeamGame: this.queryTeamGame,
+      team,
+      stats,
+      positions,
+      gameCalc,
+      isGameInPlay,
+      isGameEnded,
+      isGamePaused,
+      inPlayPlayers,
+      onDeckPlayers,
+      outPlayers,
+      notPlayingPlayers,
+      staleAfterMs,
+      fairShareAttrs,
+    };
+  }
+
   static async create(query: any) {
     let { teamId, gameId } = await validateObject(query, queryTeamIdGameIdValidator);
     return new PlayerStateView(teamId, gameId);
   }
 }
 
-export async function* positionPlayersView(
-  state: PlayerStateView,
-  playerView: (
-    o: PlayerViewProps,
-  ) => Promise<AsyncGenerator<any, void, unknown>> | AsyncGenerator<any, void, unknown>,
+export interface PlayData {
+  queryTeamGame: string;
+  team: Team;
+  stats: Stat[];
+  positions: string[][];
+  gameCalc: GameTimeCalculator;
+  isGameInPlay: boolean;
+  isGameEnded: boolean;
+  isGamePaused: boolean;
+  inPlayPlayers: GamePlayerStatusView<InPlayPlayer>[];
+  onDeckPlayers: GamePlayerStatusView<OnDeckPlayer>[];
+  outPlayers: GamePlayerStatusView<OutPlayer>[];
+  notPlayingPlayers: GamePlayerStatusView<NotPlayingPlayer>[];
+  // Null when the team turned the highlight off.
+  staleAfterMs: number | null;
+  fairShareAttrs: string;
+}
+
+// The field: a row of cells for each line of the formation.
+export function positionPlayersView(
+  { inPlayPlayers, onDeckPlayers, positions }: PlayData,
+  playerView: (o: PlayerViewProps) => string,
   { gridItemWidth }: { gridItemWidth?: string } = {},
 ) {
-  let [inPlayPlayers, onDeckPlayers, { positions }] = await Promise.all([
-    state.inPlayPlayers(),
-    state.onDeckPlayers(),
-    state.positions(),
-  ]);
-
   let positionIndex = 0;
+  let rows = "";
   for (let position of positions) {
-    let count = 0;
-    yield html`<div ${when(gridItemWidth, () => html`style="--grid-item-width: $${gridItemWidth};"`)}  class="grid grid-center pb-1">`;
-    yield position.map((_, index) => {
-      let player = inPlayPlayers.find((x) => positionIndex === x.status.position);
-      let playerOnDeck = onDeckPlayers.find((x) => positionIndex === x.status.targetPosition);
-      let row = playerView({
-        player,
-        playerOnDeck,
-        rowIndex: count,
-        position,
-        columnIndex: index,
+    let cells = "";
+    for (let positionName of position) {
+      cells += playerView({
+        player: inPlayPlayers.find((x) => positionIndex === x.status.position),
+        playerOnDeck: onDeckPlayers.find((x) => positionIndex === x.status.targetPosition),
         positionIndex,
-        positionName: position[index],
-        state,
+        positionName,
       });
-      count++;
       positionIndex++;
-      return row;
-    });
-    yield html`</div>`;
+    }
+    rows += html`<div $${when(gridItemWidth, (width) => `style="--grid-item-width: ${width};"`)}  class="grid grid-center pb-1">$${cells}</div>`;
   }
+  return rows;
 }
 
 interface PlayerViewProps {
-  rowIndex: number;
   player: GamePlayerStatusView<InPlayPlayer> | undefined;
   playerOnDeck: GamePlayerStatusView<OnDeckPlayer> | undefined;
-  columnIndex: number;
-  position: string[];
   positionIndex: number;
   positionName: string;
-  state: PlayerStateView;
 }

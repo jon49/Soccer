@@ -2,7 +2,7 @@ import type { Team, TeamId } from "../data/db.js";
 import type { Actions, Page } from "../app/page.js";
 import { replace } from "@jon49/web/app/dom.js";
 import { navigate } from "@jon49/web/app/router.js";
-import html from "html-template-tag-stream";
+import { html } from "../../../compiler/runtime.js";
 import { teamGet } from "../data/repo-team.js";
 import { positionGetAll, positionsSave } from "../data/repo-player-game.js";
 import {
@@ -15,7 +15,7 @@ import {
 } from "../data/validation.js";
 import { queryTeamIdValidator } from "../data/validators.js";
 import { validateObject } from "promise-validation";
-import { helpView, setupGuideView } from "./_help-views.js";
+import { helpView, setupGuide, setupGuideView } from "./_help-views.js";
 import { teamNav } from "./_shared-views.js";
 import { when } from "../data/utils.js";
 
@@ -30,14 +30,15 @@ async function start(query: any): Promise<PositionView> {
   return { positions: positions.positions, team };
 }
 
-function render({ team, positions }: PositionView) {
+async function render({ team, positions }: PositionView) {
+  let guide = await setupGuide(team);
   return html`
 <h2>${team.name}</h2>
 
-${setupGuideView(team, "formation")}
+$${setupGuideView(guide, "formation")}
 
-${helpView(
-  html`
+$${helpView(
+    html`
     <p>
       The formation is the positions your players fill on the field. In a match, the field is laid out
       the same way, and you tap a position to put a player there.
@@ -53,17 +54,17 @@ ${helpView(
     </p>
     <p>The formation belongs to the team, so every game uses it.</p>
   `,
-)}
+  )}
 
 <p>
   <a href="?handler=showTemplates&teamId=${team.id}" role="button" class="nc-button">Use a template.</a>
 </p>
 
 <div class=formation-editor>
-  ${formationPreview(positions)}
+  $${formationPreview(positions)}
   <div>
     <h3>Grid</h3>
-    ${positionsNameView(positions)}
+    $${positionsNameView(positions)}
   </div>
 </div>`;
 }
@@ -74,7 +75,7 @@ function formationPreview(positions: string[][]) {
   let grid = positions.map((x) => x.length).filter((x) => x);
   let name = formationName(grid);
   return html`<figure id=formationPreview class=formation-preview>
-    <div class=pitch>${getTemplate(grid, { preview: true })}</div>
+    <div class=pitch>$${getTemplate(grid, { preview: true })}</div>
     <figcaption>${name ? `Formation: ${name}` : "No positions yet"}</figcaption>
   </figure>`;
 }
@@ -84,47 +85,35 @@ function positionsNameView(positions: string[][]) {
   id=positionsForm
   class=form
   _change=editPositions>
-  ${function* positionViews() {
-    let row = 0;
-    yield html`
-      <div class="names-row empty-row">
-        <button
-          id="addRowAbove"
-          type="button"
-          _click="addRowAbove"
-          class="inc add-row"
-          aria-label="Add a row at the top"
-        >
-          + Row
-        </button>
-      </div>
-    `;
-
-    for (let xs of positions) {
-      yield html`<div class="names-row">
+  <div class="names-row empty-row">
+    <button
+      id="addRowAbove"
+      type="button"
+      _click="addRowAbove"
+      class="inc add-row"
+      aria-label="Add a row at the top"
+    >
+      + Row
+    </button>
+  </div>
+  ${positions.map(
+    (xs, row) => html`<div class="names-row">
 <button id="removePosition${row}" type=button _click=removePosition data-row="${row}" class=inc aria-label="Remove a position from row ${row + 1}">&minus;</button>
-            <fieldset class="names nc-join">`;
-      yield xs.map((x) => html`<input name="names[]" value="${x}">`);
-      yield html`</fieldset>
+            <fieldset class="names nc-join">${xs.map((x) => html`<input name="names[]" value="${x}">`)}</fieldset>
 <button id="addPosition${row}" type=button _click=addPosition data-row="${row}" class=inc aria-label="Add a position to row ${row + 1}">+</button>
-    </div>`;
-      row++;
-    }
-
-    yield html`
-      <div class="names-row empty-row">
-        <button
-          id="addRowBelow"
-          type="button"
-          _click="addRowBelow"
-          class="inc add-row"
-          aria-label="Add a row at the bottom"
-        >
-          + Row
-        </button>
-      </div>
-    `;
-  }}
+    </div>`,
+  )}
+  <div class="names-row empty-row">
+    <button
+      id="addRowBelow"
+      type="button"
+      _click="addRowBelow"
+      class="inc add-row"
+      aria-label="Add a row at the bottom"
+    >
+      + Row
+    </button>
+  </div>
 </form>`;
 }
 
@@ -198,14 +187,9 @@ function getTemplate(positions: number[], { preview = false } = {}) {
   return html`
 <svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%">
   $${preview ? "" : `<text x="1%" y="10%" fill="currentColor" font-weight="bold" font-size="20">${name}</text>`}
-  $${function* rows() {
-    let total = positions.length;
-    let y = 1;
-    for (let count of positions) {
-      yield getCircles({ count, y, total, spread: preview });
-      y++;
-    }
-  }}
+  ${positions.map((count, i) =>
+    getCircles({ count, y: i + 1, total: positions.length, spread: preview }),
+  )}
 </svg>
 `;
 }
@@ -218,7 +202,7 @@ function getTemplates(numberOfPlayers: number) {
     ${grid.map(
       (x, i) => html`
   <form _submit=createFormation class=inline>
-  <button class="outline secondary">${getTemplate(x)}</button>
+  <button class="outline secondary">$${getTemplate(x)}</button>
   <input type=hidden name=index value="${i}">
   <input type=hidden name=numberOfPlayers value="${numberOfPlayers}">
   </form>`,
@@ -258,7 +242,7 @@ async function getPositionTemplates(teamId: TeamId) {
       </fieldset>
     </form>
 
-    ${getTemplates(positionCount)}
+    $${getTemplates(positionCount)}
 `;
 }
 
@@ -315,7 +299,7 @@ async function resizeGrid(teamId: TeamId, resize: (positions: string[][]) => voi
   await replace(
     positionsNameView(positions),
     formationPreview(positions),
-    setupGuideView(await teamGet(teamId), "formation"),
+    setupGuideView(await setupGuide(await teamGet(teamId)), "formation"),
   );
   return "Saved!";
 }
@@ -389,7 +373,9 @@ export default {
     const result = await start(query);
     return {
       main:
-        query.handler === "showTemplates" ? getPositionTemplates(result.team.id) : render(result),
+        query.handler === "showTemplates"
+          ? await getPositionTemplates(result.team.id)
+          : await render(result),
       nav: teamNav(result.team.id),
       title: `Formation - ${result.team.name} (${result.team.year})`,
     };

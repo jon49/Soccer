@@ -1,7 +1,7 @@
 import type { TeamId } from "../../data/db.js";
 import type { PlayersShown } from "../../data/utils.js";
 import { playedInOrder } from "./stats-logic.js";
-import html from "html-template-tag-stream";
+import { html } from "../../../../compiler/runtime.js";
 import { teamGet, gameStatesGet } from "../../data/repo-team.js";
 import { playerGameAllGet } from "../../data/repo-player-game.js";
 import { DbCache, formatShortDate, playersShown } from "../../data/utils.js";

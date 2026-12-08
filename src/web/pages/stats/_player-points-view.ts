@@ -1,5 +1,5 @@
 import { gameColumnHeader, type StatsView } from "./shared.js";
-import html from "html-template-tag-stream";
+import { html } from "../../../../compiler/runtime.js";
 
 export async function playerPointsView(o: StatsView) {
   let [playerIdList, playerMap, games] = await Promise.all([
@@ -20,21 +20,19 @@ export async function playerPointsView(o: StatsView) {
             </tr>
         </thead>
         <tbody>
-        ${function* () {
-          for (let playerId of playerIdList) {
-            let perGame = games.map(({ players }) => {
-              let pg = players.find((x) => x.playerId === playerId);
-              if (!pg) return 0;
-              return pg.stats.reduce((acc, s) => acc + (s.count || 0), 0);
-            });
-            let total = perGame.reduce((acc, v) => acc + v, 0);
+        ${playerIdList.map((playerId) => {
+          let perGame = games.map(({ players }) => {
+            let pg = players.find((x) => x.playerId === playerId);
+            if (!pg) return 0;
+            return pg.stats.reduce((acc, s) => acc + (s.count || 0), 0);
+          });
+          let total = perGame.reduce((acc, v) => acc + v, 0);
 
-            yield html`<tr><th>${playerMap.get(playerId)}</th>`;
-            yield html`<td>${total === 0 ? "-" : total}</td>`;
-            yield perGame.map((x) => html`<td>${x === 0 ? "-" : x}</td>`);
-            yield html`</tr>`;
-          }
-        }}
+          return html`<tr><th>${playerMap.get(playerId)}</th>
+            <td>${total === 0 ? "-" : total}</td>
+            ${perGame.map((x) => html`<td>${x === 0 ? "-" : x}</td>`)}
+          </tr>`;
+        })}
         </tbody>
     </table>
     </div></div>`;

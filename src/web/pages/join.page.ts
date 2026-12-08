@@ -2,7 +2,7 @@ import type { Actions, Page } from "../app/page.js";
 import { replace } from "@jon49/web/app/dom.js";
 import { loginView as headerLoginView } from "../app/layout.js";
 import * as globalDb from "../data/global-model.js";
-import html from "html-template-tag-stream";
+import { html } from "../../../compiler/runtime.js";
 import { get } from "../data/db.js";
 import { inviteAccept, invitePreview } from "../data/share-api.js";
 import sync from "../data/sync.js";
@@ -16,12 +16,11 @@ const codeValidator = {
     val && /^[0-9a-f-]{36}$/i.test(val) ? val : reject("This invite link is missing its code."),
 };
 
-function joinView(body: any) {
-  return html`<div id=join>${body}</div>`;
+function joinView(body: string) {
+  return html`<div id=join>$${body}</div>`;
 }
 
-// A fresh template each time: a template can only be read once.
-const teamsLink = () => html`
+const teamsLink = html`
   <p><a href="/web/teams">Go to your teams</a></p>
 `;
 
@@ -37,7 +36,7 @@ async function render(query: any) {
   try {
     ({ code } = await validateObject(query, codeValidator));
   } catch {
-    return joinView(html`<p>This invite link is missing its code.</p>${teamsLink()}`);
+    return joinView(html`<p>This invite link is missing its code.</p>$${teamsLink}`);
   }
 
   if (!(await globalDb.isLoggedIn())) return loginView(code);
@@ -46,12 +45,12 @@ async function render(query: any) {
   if (!preview.ok) {
     if (preview.status === 401) return loginView(code);
     return joinView(
-      html`<p>${preview.status === 404 ? EXPIRED : preview.message}</p>${teamsLink()}`,
+      html`<p>${preview.status === 404 ? EXPIRED : preview.message}</p>$${teamsLink}`,
     );
   }
 
   if (preview.json.member) {
-    return joinView(html`<p>You're already on this team.</p>${teamsLink()}`);
+    return joinView(html`<p>You're already on this team.</p>$${teamsLink}`);
   }
 
   return joinView(html`
@@ -86,14 +85,15 @@ const actions: Actions = {
       ? `You joined ${team.name} (${team.year}).`
       : "You joined the team. It will show up after the next sync.";
 
-    await replace(joinView(html`<p>${message}</p>${teamsLink()}`));
+    await replace(joinView(html`<p>${message}</p>$${teamsLink}`));
     return message;
   },
 };
 
 export default {
   async render({ query }) {
-    return { main: html`<h2>Join a team</h2>${await render(query)}`, title: "Join a team" };
+    let main = await render(query);
+    return { main: html`<h2>Join a team</h2>$${main}`, title: "Join a team" };
   },
   actions,
 } satisfies Page;

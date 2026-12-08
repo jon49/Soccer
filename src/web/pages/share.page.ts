@@ -5,7 +5,7 @@ import { loginView } from "../app/layout.js";
 import { navigate } from "@jon49/web/app/router.js";
 import * as globalDb from "../data/global-model.js";
 import sync from "../data/sync.js";
-import html from "html-template-tag-stream";
+import { html } from "../../../compiler/runtime.js";
 import {
   inviteUrl,
   spaceCreate,
@@ -50,7 +50,7 @@ function inviteView(invite?: Invite) {
   <form _submit=invite>
     <button>${invite ? "Create another invite link" : "Invite another coach"}</button>
   </form>
-  ${when(
+  $${when(
     url,
     (url: string) => html`
   <p>Send this link to the coach you want to add. It works for one person and expires in 7 days.</p>
@@ -76,8 +76,8 @@ function membersView(result: ApiResult<{ members: SpaceMember[] }>) {
     ${members.map(
       (x) => html`
     <li>
-      <span>${x.email}${when(x.me, " (you)")}</span>
-      ${
+      <span>${x.email}$${when(x.me, " (you)")}</span>
+      $${
         x.me
           ? html`
       <form _submit=leave>
@@ -112,7 +112,7 @@ async function render(query: any) {
     return {
       team,
       main: html`
-${heading}
+$${heading}
 <p>
   Sharing gives another coach full access to this team: players, games,
   matches, and stats. Every coach on a shared team can edit it, invite
@@ -127,22 +127,23 @@ ${heading}
 
   let invite: Invite | undefined =
     typeof query.invite === "string" ? { code: query.invite, expires: +query.expires } : undefined;
+  let members = await spaceMembers(team.id);
   return {
     team,
     main: html`
-${heading}
-${when(
-  query.scheduleError,
-  html`
+$${heading}
+$${when(
+      query.scheduleError,
+      html`
     <p>
       <strong>The published schedule could not be moved to the shared team.</strong>
       Other coaches can't republish it until you republish it from the Games page.
     </p>
   `,
-)}
-${inviteView(invite)}
+    )}
+$${inviteView(invite)}
 <h3>Coaches on this team</h3>
-${membersView(await spaceMembers(team.id))}`,
+$${membersView(members)}`,
   };
 }
 

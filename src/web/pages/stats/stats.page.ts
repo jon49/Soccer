@@ -6,7 +6,7 @@ import { timePlayedView } from "./_positions-played-view.js";
 import { playerPointsView } from "./_player-points-view.js";
 import { percentagePlayed } from "./_percentage-played.js";
 import type { TeamId } from "../../data/db.js";
-import html from "html-template-tag-stream";
+import { html } from "../../../../compiler/runtime.js";
 import { teamGet } from "../../data/repo-team.js";
 import { when } from "../../data/utils.js";
 import { validateObject } from "promise-validation";
@@ -22,7 +22,7 @@ const tabs: [StatTab, string][] = [
   ["activitiesPerformed", "Points"],
 ];
 
-const tables: Record<StatTab, (o: StatsView) => Promise<AsyncGenerator<any, void, unknown>>> = {
+const tables: Record<StatTab, (o: StatsView) => Promise<string>> = {
   timePlayed: timePlayedView,
   percentagePlayed,
   activitiesPerformed: playerPointsView,
@@ -54,28 +54,29 @@ function playersShownView(teamId: TeamId, active: StatTab, show: PlayersShown) {
     html`<a id="${id}" href="${statsQuery(teamId, active, next)}" _click=tab role=button class="nc-button condense-padding">${label}</a>`;
   return html`
   <p id=statPlayers class=stat-players>
-    ${link("statSubs", { ...show, subs: !show.subs }, show.subs ? "Hide subs" : "Show subs")}
-    ${link("statInactive", { ...show, inactive: !show.inactive }, show.inactive ? "Hide inactive" : "Show inactive")}
+    $${link("statSubs", { ...show, subs: !show.subs }, show.subs ? "Hide subs" : "Show subs")}
+    $${link("statInactive", { ...show, inactive: !show.inactive }, show.inactive ? "Hide inactive" : "Show inactive")}
   </p>`;
 }
 
 // One table at a time: a tab swaps in its table and marks itself current.
 async function tabView(query: any, active: StatTab) {
   let stats = await StatsView.create(query);
+  let table = await tables[active](stats);
   return html`
-  ${tabsView(stats.teamId, active, stats.show)}
-  ${playersShownView(stats.teamId, active, stats.show)}
-  <div id=statTables>${tables[active](stats)}</div>`;
+  $${tabsView(stats.teamId, active, stats.show)}
+  $${playersShownView(stats.teamId, active, stats.show)}
+  <div id=statTables>$${table}</div>`;
 }
 
 async function render(query: any) {
   let { teamId } = await validateObject(query, queryTeamIdValidator);
-  let team = await teamGet(teamId);
+  let [team, tab] = await Promise.all([teamGet(teamId), tabView(query, tabOf(query))]);
 
   return html`
   <h2 class=inline>${team.name}</h2> <a href="/web/stats/edit?teamId=${teamId}">Edit</a>
 
-  ${helpView(html`
+  $${helpView(html`
     <p>
       Stats add up every game the team has played, from the times and scores kept during each match.
     </p>
@@ -99,7 +100,7 @@ async function render(query: any) {
     </p>
   `)}
 
-  ${tabView(query, tabOf(query))}`;
+  $${tab}`;
 }
 
 function tabOf(query: Query): StatTab {
@@ -110,7 +111,7 @@ function tabOf(query: Query): StatTab {
 export default {
   async render({ query }) {
     return {
-      main: render(query),
+      main: await render(query),
       nav: teamNav((await validateObject(query, queryTeamIdValidator)).teamId),
       title: "Stats",
     };

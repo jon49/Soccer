@@ -2,12 +2,13 @@ import type { Game, Team } from "../data/db.js";
 import type { Page } from "../app/page.js";
 import { append, remove } from "@jon49/web/app/dom.js";
 import * as globalDb from "../data/global-model.js";
-import html from "html-template-tag-stream";
+import { html } from "../../../compiler/runtime.js";
 import { isSharedTeamId, teamGetAll, teamsCreate } from "../data/repo-team.js";
 import { formatGameDate, formatGameTime, todayDateString, when } from "../data/utils.js";
 import { dataTeamNameYearValidator } from "../data/validators.js";
 import { validateObject } from "promise-validation";
 import { helpView, nextSetupStepFor } from "./_help-views.js";
+import type { SetupStep } from "./setup-guide-logic.js";
 import { teamsNav } from "./_shared-views.js";
 
 const render = async () => {
@@ -16,12 +17,13 @@ const render = async () => {
     globalDb.isLoggedIn(),
   ]);
   let wasFiltered = total > teams.length;
+  let teamCards = await teamViews(teams);
 
   return html`
 <h2>Teams</h2>
 
-${when(total, () =>
-  helpView(html`
+$${when(total, () =>
+    helpView(html`
     <p>Each team keeps its own players, formation, games and stats. Tap a
     team's name to open it; its pages are in the tabs along the top: Players,
     Games, Stats and Formation.</p>
@@ -29,28 +31,28 @@ ${when(total, () =>
     <strong>Games</strong> on a card to go straight to its schedule.</p>
     <p>Teams set to Inactive (on the team's Players page) are hidden here
     until you tap <em>Show all teams</em>.</p>
-    ${loggedIn ? null : loginTip()}`),
-)}
+    $${loggedIn ? "" : loginTip()}`),
+  )}
 
 <ul id=teams class=team-list>
-    ${teams.map((x) => getTeamView(x))}
+    ${teamCards}
 </ul>
 
-${when(!teams.length, () =>
-  total
-    ? html`
+$${when(!teams.length, () =>
+    total
+      ? html`
         <p id="noTeams">No active teams.</p>
       `
-    : welcomeView(loggedIn),
-)}
+      : welcomeView(loggedIn),
+  )}
 
-${
-  wasFiltered
-    ? html`
+$${
+    wasFiltered
+      ? html`
         <p><a id="allTeams" href="?all" _click="all">Show all teams.</a></p>
       `
-    : null
-}
+      : ""
+  }
 
 <h3>Add a team</h3>
 
@@ -91,7 +93,7 @@ function welcomeView(loggedIn: boolean) {
     </ol>
     <p>The app walks you through each step. Everything is saved on this
     device and works without a connection.</p>
-    ${loggedIn ? null : loginTip()}
+    $${loggedIn ? "" : loginTip()}
 </section>`;
 }
 
@@ -112,25 +114,30 @@ function nextGame(team: Team): Game | undefined {
     .sort((a, b) => a.date.localeCompare(b.date) || (a.time ?? "").localeCompare(b.time ?? ""))[0];
 }
 
-async function getTeamView(team: Team) {
+// The teams' cards, each with its next setup step.
+async function teamViews(teams: Team[]) {
+  let steps = await Promise.all(teams.map(nextSetupStepFor));
+  return teams.map((team, i) => getTeamView(team, steps[i]));
+}
+
+function getTeamView(team: Team, step: SetupStep | undefined) {
   let teamId = team.id;
   let next = nextGame(team);
-  let step = await nextSetupStepFor(team);
   return html`
     <li class=team-card>
-        <a class=team-name href="/web/players?teamId=${teamId}">${team.name} - ${team.year}${when(
+        <a class=team-name href="/web/players?teamId=${teamId}">${team.name} - ${team.year}$${when(
           isSharedTeamId(teamId),
           html` <span class="badge">Shared</span>`,
         )}</a>
-        ${
+        $${
           next
             ? html`<p class=team-next>Next:
-                <a href="/web/match?teamId=${teamId}&gameId=${next.id}">${formatGameDate(next.date)}${when(next.time, (time) => ` · ${formatGameTime(time)}`)} vs ${next.opponent}</a></p>`
+                <a href="/web/match?teamId=${teamId}&gameId=${next.id}">${formatGameDate(next.date)}$${when(next.time, (time) => ` · ${formatGameTime(time)}`)} vs ${next.opponent}</a></p>`
             : html`
                 <p class="team-next team-next-none">No upcoming games</p>
               `
         }
-        ${when(
+        $${when(
           step,
           (step) =>
             html`<p class=team-setup>Next step: <a href="${step.url}">${step.title}</a></p>`,
@@ -141,14 +148,14 @@ async function getTeamView(team: Team) {
 
 export default {
   async render() {
-    return { main: render(), nav: teamsNav(), title: "Teams" };
+    return { main: await render(), nav: teamsNav(), title: "Teams" };
   },
 
   actions: {
     async addTeam({ data }) {
       let d = await validateObject(data, dataTeamNameYearValidator);
       let team = await teamsCreate(d);
-      await append("teams", getTeamView(team));
+      await append("teams", getTeamView(team, await nextSetupStepFor(team)));
       remove("noTeams");
       return "Saved!";
     },
@@ -157,7 +164,7 @@ export default {
     async all({ ev }) {
       ev.preventDefault();
       let { teams } = await teamGetAll("inactive");
-      await append("teams", ...teams.map((x) => getTeamView(x)));
+      await append("teams", ...(await teamViews(teams)));
       remove("allTeams", "noTeams");
     },
   },

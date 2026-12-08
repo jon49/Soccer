@@ -1,6 +1,6 @@
 // The header around every page but the match play view: the logo, the theme
 // and sync buttons, settings, help, login, and the team's tabs.
-import html from "html-template-tag-stream";
+import { html } from "../../../compiler/runtime.js";
 import * as db from "../data/global-model.js";
 import type { Theme } from "../data/db.js";
 import { when } from "../data/utils.js";
@@ -15,12 +15,12 @@ export function themeView(theme: Theme | undefined) {
     // No saved theme: the page follows the system, so offer whichever theme
     // the system isn't showing. app.css hides the other button.
     return html`<span id=theme>
-${themeButton("dark", "theme-system-light")}
-${themeButton("light", "theme-system-dark")}
+$${themeButton("dark", "theme-system-light")}
+$${themeButton("light", "theme-system-dark")}
 </span>`;
   }
   return html`<span id=theme data-theme="${theme}">
-${themeButton(theme === "dark" ? "light" : "dark")}
+$${themeButton(theme === "dark" ? "light" : "dark")}
 </span>`;
 }
 
@@ -44,7 +44,7 @@ export function syncCountView(count: number) {
         _click=syncNow
         title="${label}"
         aria-label="${label}"
-        >&#128259; ${when(count, (count) => html`(${count})`)}</button>`;
+        >&#128259; $${when(count, (count) => html`(${count})`)}</button>`;
 }
 
 export function loginView() {
@@ -71,7 +71,7 @@ export async function headerView(nav: Nav[] | undefined) {
         </ul>
         <ul>
             <li>
-                ${themeView(theme)} ${syncCountView(updated.length)} <a
+                $${themeView(theme)} $${syncCountView(updated.length)} <a
                     href="/web/settings"
                     role="button"
                     class="nc-button"
@@ -80,7 +80,7 @@ export async function headerView(nav: Nav[] | undefined) {
                     class=help-button
                     popovertarget=pageHelp
                     title="How this page works"
-                    aria-label="How this page works">?</button> ${
+                    aria-label="How this page works">?</button> $${
                       isLoggedIn
                         ? html`<a id="authLink" href="/login/?logout" role="button" class="nc-button">Logout</a>`
                         : loginView()

@@ -1,7 +1,7 @@
 import type { Team, TeamPlayer, TeamPlayerStatus } from "../data/db.js";
 import type { Actions, Page, Query } from "../app/page.js";
 import { append, replace, remove } from "@jon49/web/app/dom.js";
-import html from "html-template-tag-stream";
+import { html } from "../../../compiler/runtime.js";
 import { isSharedTeamId, teamGet, playerCreate, teamSave } from "../data/repo-team.js";
 import { equals, playerStatus, playersInOrder, when } from "../data/utils.js";
 import { assert, createString25 } from "../data/validation.js";
@@ -12,11 +12,12 @@ import {
   queryTeamIdPlayerIdValidator,
   queryTeamIdValidator,
 } from "../data/validators.js";
-import { helpView, setupGuideView } from "./_help-views.js";
+import { helpView, setupGuide, setupGuideView, type SetupGuide } from "./_help-views.js";
 import { teamNav } from "./_shared-views.js";
 
 interface PlayersEditView {
   team: Team;
+  guide: SetupGuide;
 }
 
 async function start(query: any): Promise<PlayersEditView> {
@@ -24,19 +25,19 @@ async function start(query: any): Promise<PlayersEditView> {
 
   let team = await teamGet(teamId);
 
-  return { team };
+  return { team, guide: await setupGuide(team) };
 }
 
 function render(o: PlayersEditView) {
-  let { team } = o;
+  let { team, guide } = o;
 
   return html`
 <h2 id=subheading>${o?.team.name ?? "Unknown"} (${o?.team.year})</h2>
 
-${setupGuideView(team, "players")}
+$${setupGuideView(guide, "players")}
 
-${helpView(
-  html`
+$${helpView(
+    html`
     <p>
       <strong>Team Settings</strong> change as you type. Set a team you no longer coach to
       <em>Inactive</em> to hide it from the Teams list.
@@ -59,7 +60,7 @@ ${helpView(
     </ul>
     <p><strong>Share</strong> lets another coach or parent help run the team from their own phone.</p>
   `,
-)}
+  )}
 
 <nav>
     <ul>
@@ -91,14 +92,14 @@ ${helpView(
     </div>
 </form>
 
-${playersHeading(team)}
-${when(
-  !team.players.length,
-  () =>
-    html`
+$${playersHeading(team)}
+$${when(
+    !team.players.length,
+    () =>
+      html`
       <p id="noPlayers">No players have been added.</p>
     `,
-)}
+  )}
 
 <div class="player-list player-list-head" aria-hidden=true>
     <span>#</span><span>#</span><span>#</span><span>#</span>
@@ -178,7 +179,7 @@ function playerView(player: TeamPlayer) {
             value="${player.name}"
             placeholder="Player name"
             aria-label="Name">
-        ${statusToggle(player)}
+        $${statusToggle(player)}
     </form>
 </li>`;
 }
@@ -247,7 +248,7 @@ const actions: Actions = {
 
     await append("playerCards", playerView(player));
     remove("noPlayers");
-    await replace(playersHeading(team), setupGuideView(team, "players"));
+    await replace(playersHeading(team), setupGuideView(await setupGuide(team), "players"));
     return "Saved!";
   },
 

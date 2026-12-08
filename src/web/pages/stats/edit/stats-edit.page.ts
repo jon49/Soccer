@@ -1,7 +1,7 @@
 import type { TeamId } from "../../../data/db.js";
 import type { Actions, Page } from "../../../app/page.js";
 import { DEFAULT_STALE_AFTER_MINUTES } from "../../match/shared.js";
-import html from "html-template-tag-stream";
+import { html } from "../../../../../compiler/runtime.js";
 import { teamGet, teamSave } from "../../../data/repo-team.js";
 import { statSave, getStatDescription, statsGetAll } from "../../../data/repo-player-game.js";
 import { when, DbCache } from "../../../data/utils.js";
@@ -23,7 +23,7 @@ async function render(o: StatsView) {
   return html`
 <h2>${team.name}</h2>
 
-${helpView(html`
+$${helpView(html`
   <p>
     Each stat can be renamed, and turned <em>Active</em> to count it during matches. With
     <strong>Goal</strong> active, tapping our score in a match asks who scored.
@@ -159,7 +159,7 @@ export default {
     let { teamId } = await validateObject(query, queryTeamIdValidator);
     let data = new StatsView(teamId, query);
     let team = await data.team();
-    return { main: render(data), nav: teamNav(teamId), title: `Stats — ${team.name}` };
+    return { main: await render(data), nav: teamNav(teamId), title: `Stats — ${team.name}` };
   },
   actions,
 } satisfies Page;

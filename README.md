@@ -30,8 +30,8 @@ server, so the web and native clients share data.
 
 ## Development
 
-The sibling repos `../ImageBase`, `../jon49-web`, `../jon49-sw` and
-`../html-template-tag-async` need to be checked out next to this one.
+The sibling repos `../ImageBase`, `../jon49-web` and `../jon49-sw` need to be
+checked out next to this one.
 
 ```sh
 npm install

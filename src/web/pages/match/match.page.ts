@@ -28,7 +28,7 @@ import {
   startInPlayPlayers,
   takeBackPointsError,
 } from "./match-page-logic.js";
-import html from "html-template-tag-stream";
+import { html } from "../../../../compiler/runtime.js";
 import {
   gameStateGet,
   gameStateSave,
@@ -145,7 +145,7 @@ async function addGoal(state: PlayerStateView, playerId: number, points: number)
 // The play view, drawn again after a change. Its actions show no "Saved!":
 // one on every tap would get in the way.
 async function redraw(teamId: TeamId, gameId: number) {
-  await fill("matchPlay", playMatchView(new PlayerStateView(teamId, gameId)));
+  await fill("matchPlay", playMatchView(await new PlayerStateView(teamId, gameId).playData()));
 }
 
 const actions: Actions = {
@@ -396,7 +396,7 @@ export default {
       return {
         bare: true,
         title: "Match",
-        main: html`<div id=matchPlay _load=matchSelect>${playMatchView(state)}</div>`,
+        main: html`<div id=matchPlay _load=matchSelect>$${playMatchView(await state.playData())}</div>`,
       };
     }
     let team = await teamGet(teamId);
@@ -405,7 +405,7 @@ export default {
       `Could not find game! ${query.gameId}`,
     );
     return {
-      main: render(query),
+      main: await render(query),
       nav: teamNav(teamId),
       title: `Match — ${team.name} VS ${game.opponent}`,
     };

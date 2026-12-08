@@ -1,14 +1,9 @@
-import { type PlayerStateView, subMark } from "./shared.js";
-import html from "html-template-tag-stream";
+import { type PlayData, subMark } from "./shared.js";
+import { html } from "../../../../compiler/runtime.js";
 import { when } from "../../data/utils.js";
 
 // Styled like bench players; tapping one puts them back on the bench.
-export async function notPlayingPlayersView(state: PlayerStateView) {
-  let [notPlayingPlayers, isGameInPlay] = await Promise.all([
-    state.notPlayingPlayers(),
-    state.isGameInPlay(),
-  ]);
-
+export function notPlayingPlayersView({ notPlayingPlayers, isGameInPlay }: PlayData) {
   return notPlayingPlayers.map(
     (x) => html`
 <li>
@@ -19,7 +14,7 @@ export async function notPlayingPlayersView(state: PlayerStateView) {
         data-back-in="${x.playerId}"
         aria-label="Place ${x.name} back on the bench."
         >
-        <span class=player-name>${x.name} ${x.number}${subMark(x)}</span>
+        <span class=player-name>${x.name} ${x.number}$${subMark(x)}</span>
         <span
             class=player-time
             _load="gameTimer"

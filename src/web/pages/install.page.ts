@@ -1,14 +1,12 @@
 import type { Page } from "../app/page.js";
 import type { InstallDevice } from "../js/install-device.js";
-import html from "html-template-tag-stream";
+import { html } from "../../../compiler/runtime.js";
 import { teamsNav } from "./_shared-views.js";
-
-type Html = AsyncGenerator<any, void, unknown>;
 
 interface HowTo {
   device: InstallDevice;
   title: string;
-  steps: Html;
+  steps: string;
 }
 
 // How to install, for each browser. js/install.ts opens the one for this
@@ -148,7 +146,7 @@ const render = () => html`
       ${howTos().map(
         (x) => html`<details data-device="${x.device}">
           <summary>${x.title}</summary>
-          ${x.steps}
+          $${x.steps}
         </details>`,
       )}
     </div>

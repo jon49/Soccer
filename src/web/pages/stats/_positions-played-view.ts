@@ -1,5 +1,5 @@
 import type { StatsView } from "./shared.js";
-import html from "html-template-tag-stream";
+import { html } from "../../../../compiler/runtime.js";
 
 export async function timePlayedView(o: StatsView) {
   let [positionPlayerStats, playerIdList, positionList, playerMap] = await Promise.all([
@@ -23,32 +23,23 @@ export async function timePlayedView(o: StatsView) {
         </tr>
     </thead>
     <tbody>
-        ${function* () {
-          for (let playerId of playerIdList) {
-            yield html`<tr><th>${playerMap.get(playerId)}</th>`;
-            for (let position of positions) {
-              let stats = positionPlayerStats[position];
-              if (!stats) {
-                yield html`
-                  <td></td>
-                `;
-                continue;
-              }
-              let playerStats = positionPlayerStats[position][playerId];
-              yield html`<td>${playerStats ? millisecondsToHourMinutes(playerStats.time) : ""}</td>`;
-            }
-            let totalTime = 0;
-            for (let position of positions) {
-              let stats = positionPlayerStats[position];
-              if (!stats) continue;
-              let playerStats = positionPlayerStats[position][playerId];
-              if (!playerStats) continue;
-              totalTime += playerStats.time;
-            }
-            yield html`<td>${millisecondsToHourMinutes(totalTime)}</td>`;
-            yield html`</tr>`;
+        ${playerIdList.map((playerId) => {
+          let totalTime = 0;
+          for (let position of positions) {
+            let stats = positionPlayerStats[position];
+            if (!stats) continue;
+            let playerStats = positionPlayerStats[position][playerId];
+            if (!playerStats) continue;
+            totalTime += playerStats.time;
           }
-        }}
+          return html`<tr><th>${playerMap.get(playerId)}</th>
+            ${positions.map((position) => {
+              let playerStats = positionPlayerStats[position]?.[playerId];
+              return html`<td>${playerStats ? millisecondsToHourMinutes(playerStats.time) : ""}</td>`;
+            })}
+            <td>${millisecondsToHourMinutes(totalTime)}</td>
+          </tr>`;
+        })}
     </tbody>
     </table>
     </div></div>`;

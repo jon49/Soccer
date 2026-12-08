@@ -12,14 +12,15 @@
 // - The service worker, /web/sw.js, is built last, as a classic script (the
 //   browsers that already have the app registered it as one), with the list
 //   of every file the build emitted to keep offline.
-// - The html`...` templates lose the whitespace between their tags
-//   (@jon49/web/compact-html.js, from ../timer), so a page drawn from one
-//   doesn't make a text node for each indent.
+// - The html`...` templates are compiled away (compiler/, from
+//   ../timer/src/html-tag-compiled) before Vite strips their types: each
+//   becomes a plain template literal, without the whitespace between its
+//   tags, that escapes only what TypeScript's checker says may need it.
 import path from "node:path";
 import { defineConfig } from "vite";
 import { appConfig } from "@jon49/sw/vite.js";
 // @ts-ignore: plain JavaScript, with no types.
-import compactHtml from "@jon49/web/compact-html.js";
+import compileHtml from "./compiler/compile.js";
 
 let root = path.resolve(import.meta.dirname, "src");
 let app = appConfig({
@@ -33,5 +34,8 @@ let app = appConfig({
 
 export default defineConfig({
   ...app,
-  plugins: [compactHtml({ root: root + "/" }), ...app.plugins],
+  plugins: [
+    compileHtml({ tsconfig: path.resolve(import.meta.dirname, "tsconfig.json") }),
+    ...app.plugins,
+  ],
 });

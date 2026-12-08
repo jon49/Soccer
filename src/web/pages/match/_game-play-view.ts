@@ -1,8 +1,8 @@
 import { PlayerStateView } from "./shared.js";
 import { gameStatusText } from "./match-page-logic.js";
-import html from "html-template-tag-stream";
+import { html } from "../../../../compiler/runtime.js";
 import { formatGameDate, formatGameTime, when } from "../../data/utils.js";
-import { helpView, setupGuideView } from "../_help-views.js";
+import { helpView, setupGuide, setupGuideView } from "../_help-views.js";
 
 export default async function render(query: any) {
   let state = await PlayerStateView.create(query),
@@ -13,15 +13,16 @@ export default async function render(query: any) {
       state.team(),
       state.gameCalc(),
     ]),
+    guide = await setupGuide(team),
     queryTeamGame = state.queryTeamGame;
 
   return html`
 <h2 class=game-title>${team.name} vs ${game.opponent}</h2>
 <p class=game-details>
     <span>${formatGameDate(game.date)}</span>
-    ${when(game.time, (time) => html`<span>${formatGameTime(time)}</span>`)}
+    $${when(game.time, (time) => html`<span>${formatGameTime(time)}</span>`)}
     <span>${game.home ? "Home" : "Away"}</span>
-    ${when(game.location, (location) => html`<span>${location}</span>`)}
+    $${when(game.location, (location) => html`<span>${location}</span>`)}
     <span class=badge>${gameStatusText(gameState.status, gameCalc.total())}</span>
 </p>
 
@@ -29,10 +30,10 @@ export default async function render(query: any) {
     <a href="?${queryTeamGame}&handler=play" role=button class="nc-button button-large">Open match</a>
 </p>
 
-${setupGuideView(team, "play")}
+$${setupGuideView(guide, "play")}
 
-${helpView(
-  html`
+$${helpView(
+    html`
     <p>
       <strong>Open match</strong> is the screen you use during the game: it shows the field and the
       bench, runs the clock, and keeps the score. It also has its own help: the ? after End.
@@ -42,7 +43,7 @@ ${helpView(
       want to remember about the game.
     </p>
   `,
-)}
+  )}
 
 <ul class=list>
     <li><span>Points</span><span>${gameState.points}</span></li>

@@ -1,19 +1,16 @@
-import { GamePlayerStatusView, PlayerStateView, positionPlayersView, subMark } from "./shared.js";
+import { GamePlayerStatusView, type PlayData, positionPlayersView, subMark } from "./shared.js";
 import type { InPlayPlayer, OnDeckPlayer } from "../../data/db.js";
-import html from "html-template-tag-stream";
+import { html } from "../../../../compiler/runtime.js";
 import { when } from "../../data/utils.js";
 
 // Each cell is a tap target for the selected player (see match-select.js);
 // the player buttons inside it select that player.
-export function inPlayersView(state: PlayerStateView) {
+export function inPlayersView(data: PlayData) {
+  let { isGameInPlay, staleAfterMs, fairShareAttrs } = data;
   return positionPlayersView(
-    state,
-    async ({ player, playerOnDeck, positionIndex, positionName }) => {
-      let isGameInPlay = await state.isGameInPlay();
-      let staleAfterMs = await state.staleAfterMs();
-      let fairShareAttrs = await state.fairShareAttrs();
-
-      return player
+    data,
+    ({ player, playerOnDeck, positionIndex, positionName }) =>
+      player
         ? playerCard(
             player,
             playerOnDeck,
@@ -26,10 +23,9 @@ export function inPlayersView(state: PlayerStateView) {
           ? html`
 <div class="player-card is-queued" data-position="${positionIndex}">
     <span class=position-name>${positionName}</span>
-    ${subButton(playerOnDeck, `${playerOnDeck.name} queued`)}
+    $${subButton(playerOnDeck, `${playerOnDeck.name} queued`)}
 </div>`
-          : html`<div class="player-card is-empty" data-position="${positionIndex}">${positionName}</div>`;
-    },
+          : html`<div class="player-card is-empty" data-position="${positionIndex}">${positionName}</div>`,
     { gridItemWidth: "6.5em" },
   );
 }
@@ -45,7 +41,7 @@ function playerCard(
   return html`
 <div class=player-card data-position="${positionIndex}">
     <button type=button class="player-main game-shader" data-player-id="${player.playerId}" data-status=inPlay>
-        <span class=player-name>${player.name}${subMark(player)}</span>
+        <span class=player-name>${player.name}$${subMark(player)}</span>
         <span
             class=player-time
             _load="gameTimer"
@@ -55,10 +51,10 @@ function playerCard(
             $${when(isGameInPlay, () => `data-game-start="${player.calc.gameCalc.getLastStartTime()}"`)}
             $${fairShareAttrs}
             $${when(staleAfterMs != null, () => `data-highlight-stale data-stale-after="${staleAfterMs}"`)}
-            ${when(!isGameInPlay, "data-static")}>00:00</span>
+            $${when(!isGameInPlay, "data-static")}>00:00</span>
         <span class=stint-bar></span>
     </button>
-    ${when(sub, (x) => subButton(x, `↔ ${x.name} next`))}
+    $${when(sub, (x) => subButton(x, `↔ ${x.name} next`))}
 </div>`;
 }
 
