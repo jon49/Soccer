@@ -2,12 +2,15 @@
 
 The `.tsx` function-component compiler from
 [`../timer/src/tsx-context`](https://github.com/jon49/timer/tree/master/src/tsx-context/compiler)
-(copied at timer commit `551548f`). Its README there explains what a
+(copied at timer commit `482f3b1`). Its README there explains what a
 component is and what each piece of markup compiles to: a component is a
 function whose last statement returns JSX, and the compiler lifts its inner
 functions, and the code in its markup, out to module level as plain
 functions that take the instance's context first, `function name($,
-...args)`. The context is one plain object holding the variables they read.
+...args)`. The context is one plain object holding the variables they read,
+as fields named `a`, `b`, ... (a minifier keeps property names); in the
+development mode (`npm start`, the e2e tests) and with `node compiler/print.js
+--debug`, the fields keep their variables' names.
 A binding names its node by its path from the template's root (`[3,0]`),
 which the update follows when the value changes, so an instance keeps only
 its root; only a node whose place can't be counted gets an `x` attribute. A

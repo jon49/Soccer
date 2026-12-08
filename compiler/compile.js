@@ -61,9 +61,10 @@ const unsafeParents = new Set(["table", "thead", "tbody", "tfoot", "tr", "colgro
 // What the compiled code imports from the runtime, which a lifted function mustn't hide.
 const runtimeNames = ["Bound", "after", "clone", "each", "fill", "follow", "on", "once", "template", "update", "when", "withContent"]
 
-export function compile(source, { file = "Component.tsx", runtime = "../compiler/runtime.ts" } = {}) {
+// With `debug`, the context's fields keep their variables' names.
+export function compile(source, { file = "Component.tsx", runtime = "../compiler/runtime.ts", debug = false } = {}) {
     let sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
-    let m = new Module(sf, file)
+    let m = new Module(sf, file, debug)
     let edits = []
     for (let statement of sf.statements) {
         if (!ts.isFunctionDeclaration(statement) || !statement.body) continue
@@ -112,9 +113,10 @@ function checkerFor(sf) {
 }
 
 class Module {
-    constructor(sf, file) {
+    constructor(sf, file, debug) {
         this.sf = sf
         this.file = file
+        this.debug = debug
         this.checker = checkerFor(sf)
         this.templates = []
         this.specs = []
@@ -211,6 +213,11 @@ class Module {
 
     // --- Rewriting ---
 
+    // A variable of the component, as a field of the context.
+    field(symbol) {
+        return `$.${this.cx.fields.get(symbol)}`
+    }
+
     // A node's code, with the component's names rewritten for lifted code.
     code(node) {
         return this.rewrite(node.getStart(this.sf), node.end, [node])
@@ -236,7 +243,7 @@ class Module {
         let shorthand = ts.isShorthandPropertyAssignment(p) && p.name === id
         let at = [id.getStart(this.sf), id.end]
         let replace = to => [[...at, shorthand ? `${id.text}: ${to}` : to]]
-        if (cx.vars.has(s)) return cx.captured.has(s) ? replace(`$.${id.text}`) : []
+        if (cx.vars.has(s)) return cx.captured.has(s) ? replace(this.field(s)) : []
         let name, value
         if (cx.fns.has(s)) {
             name = cx.fns.get(s).as
@@ -350,6 +357,10 @@ class Module {
             if (cx.vars.has(s)) cx.captured.add(s)
         })
         this.findAssigned(fn.body)
+        // Each one's field: `a`, `b`... since a minifier keeps property
+        // names, or with `debug`, the variable's name.
+        cx.fields = new Map()
+        for (let [s, name] of cx.vars) if (cx.captured.has(s)) cx.fields.set(s, this.debug ? name : shortName(cx.fields.size))
 
         // The markup.
         let jsx = unparen(ret.expression)
@@ -379,13 +390,13 @@ class Module {
         let indent = indentOf(this.sf.text, ret.getStart(this.sf))
         let gen = text => text.replace(/\n/g, "\n" + indent)
         let table = `$on${this.tables++}`
-        let fields = [`$on: ${table}`, ...[...cx.vars].filter(([s]) => cx.captured.has(s)).map(([, name]) => `${name}: undefined`), "$bound: undefined"]
+        let fields = [`$on: ${table}`, ...[...cx.fields.values()].map(name => `${name}: undefined`), "$bound: undefined"]
         let lines = [gen(`let $ = ${objectLiteral(fields)}`)]
         let paramText = ""
         if (props) {
             if (ts.isIdentifier(props.name)) {
                 paramText = this.text(props)
-                if (cx.captured.has(this.resolve(props.name))) lines.push(`$.${props.name.text} = ${props.name.text}`)
+                if (cx.captured.has(this.resolve(props.name))) lines.push(`${this.field(this.resolve(props.name))} = ${props.name.text}`)
             } else {
                 paramText = `$props${props.type ? `: ${this.text(props.type)}` : ""}${props.initializer ? ` = ${this.text(props.initializer)}` : ""}`
                 lines.push(...this.destructure(props.name, "$props"))
@@ -449,7 +460,7 @@ class Module {
                 if (!d.initializer) this.fail(d, "a destructuring needs a value")
                 out.push(...this.destructure(d.name, this.code(d.initializer)))
             } else if (this.cx.captured.has(this.resolve(d.name))) {
-                if (d.initializer) out.push(`$.${d.name.text} = ${this.code(d.initializer)}`)
+                if (d.initializer) out.push(`${this.field(this.resolve(d.name))} = ${this.code(d.initializer)}`)
             } else {
                 let type = d.type ? `${d.exclamationToken ? "!" : ""}: ${this.text(d.type)}` : ""
                 out.push(`${keyword} ${d.name.text}${type}${d.initializer ? ` = ${this.code(d.initializer)}` : ""}`)
@@ -468,7 +479,7 @@ class Module {
     }
 
     target(name) {
-        if (ts.isIdentifier(name)) return this.cx.captured.has(this.resolve(name)) ? `$.${name.text}` : name.text
+        if (ts.isIdentifier(name)) return this.cx.captured.has(this.resolve(name)) ? this.field(this.resolve(name)) : name.text
         let value = el => (el.dotDotDotToken ? "..." : "") + this.target(el.name) + (el.initializer ? ` = ${this.code(el.initializer)}` : "")
         if (ts.isObjectBindingPattern(name)) {
             return `{ ${name.elements.map(el => el.dotDotDotToken ? value(el)
@@ -561,7 +572,7 @@ class Module {
                 let s = ts.isIdentifier(expr) && this.resolve(expr)
                 if (component || !this.cx.vars.has(s)) this.fail(p, "ref={variable} goes on an element, with a variable of the component")
                 this.cx.refs.add(s)
-                attrs.push({ kind: "ref", name: expr.text })
+                attrs.push({ kind: "ref", name: expr.text, field: this.field(s) })
             } else if (!component && /^on[a-z]/.test(name)) attrs.push({ kind: "event", name: name.slice(2), expr })
             else attrs.push({ kind: "dynamic", name, expr })
         }
@@ -840,7 +851,7 @@ class Module {
             at = `"${x}"`
         }
         if (ref && !isRoot && !x) this.use("follow")
-        if (ref) f.refs.push(`$.${ref.name} = ${isRoot ? "$root" : x ? `$x.${x}` : `follow($root, ${at})`}`)
+        if (ref) f.refs.push(`${ref.field} = ${isRoot ? "$root" : x ? `$x.${x}` : `follow($root, ${at})`}`)
         if (owned) f.once.push(`[${at}, "owner"]`)
 
         let attrs = []
@@ -1018,6 +1029,14 @@ function cleanText(text) {
 function indentOf(text, pos) {
     let start = text.lastIndexOf("\n", pos - 1) + 1
     return text.slice(start, pos).match(/^\s*/)[0]
+}
+
+// The `i`th short name: a...z, A...Z, aa, ab...
+function shortName(i) {
+    const letters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    let name = ""
+    for (i++; i > 0; i = Math.floor((i - 1) / letters.length)) name = letters[(i - 1) % letters.length] + name
+    return name
 }
 
 function objectLiteral(entries) {
