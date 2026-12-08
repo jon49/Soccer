@@ -13,13 +13,13 @@
 //   browsers that already have the app registered it as one), with the list
 //   of every file the build emitted to keep offline.
 // - The html`...` templates lose the whitespace between their tags
-//   (compiler/compact-html.js, from ../timer), so a page drawn from one
+//   (@jon49/web/compact-html.js, from ../timer), so a page drawn from one
 //   doesn't make a text node for each indent.
 import path from "node:path";
 import { defineConfig } from "vite";
 import { appConfig } from "@jon49/sw/vite.js";
-// @ts-ignore: the compiler is plain JavaScript.
-import compactHtml from "./compiler/compact-html.js";
+// @ts-ignore: plain JavaScript, with no types.
+import compactHtml from "@jon49/web/compact-html.js";
 
 let root = path.resolve(import.meta.dirname, "src");
 let app = appConfig({
