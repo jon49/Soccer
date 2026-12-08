@@ -84,6 +84,11 @@ export async function gameStateGet(teamId: TeamId, gameId: number): Promise<Game
   return (await get<GameState>(getGameStateId(teamId, gameId))) ?? newGameState(gameId);
 }
 
+// A game's state as setAll writes it.
+export function gameStateEntry(teamId: TeamId, gameState: GameState): [IDBValidKey, GameState] {
+  return [getGameStateId(teamId, gameState.gameId), gameState];
+}
+
 export async function gameStateSave(teamId: TeamId, gameState: GameState) {
   await set(getGameStateId(teamId, gameState.gameId), gameState);
 }

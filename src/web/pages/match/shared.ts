@@ -43,15 +43,20 @@ export function subMark(player: TeamPlayer) {
 }
 
 export class PlayerGameTimeCalculator extends PlayerGameTimeCalculatorBase {
-  async save(teamId: TeamId) {
-    await playerGameSave(teamId, {
+  // The player's record, without what a view adds to it.
+  record(): PlayerGame {
+    return {
       playerId: this.player.playerId,
       gameId: this.player.gameId,
       gameTime: this.player.gameTime,
       _rev: this.player._rev,
       stats: this.player.stats,
       status: this.player.status,
-    });
+    };
+  }
+
+  async save(teamId: TeamId) {
+    await playerGameSave(teamId, this.record());
   }
 }
 

@@ -1,6 +1,6 @@
 import type { GameState, PlayerGame, Team } from "../../data/db.js";
 import { applySwapToOnDeck, applySwapWhenInGame } from "./player-target-position-logic.js";
-import { playerGameAllGet, playerGameSave, positionGetAll } from "../../data/repo-player-game.js";
+import { matchSave, playerGameAllGet, positionGetAll } from "../../data/repo-player-game.js";
 import { teamGet, gameStateGet } from "../../data/repo-team.js";
 import { required, createIdNumber } from "../../data/validation.js";
 import { queryTeamIdGameIdValidator } from "../../data/validators.js";
@@ -46,7 +46,5 @@ async function _targetPosition(
   let inGame = applySwapWhenInGame(player, players, positionNames, targetPosition, gameState);
   let onDeck = applySwapToOnDeck(player, players, positionNames, targetPosition, gameState);
 
-  for (let toSave of [...inGame.playersToSave, ...onDeck.playersToSave]) {
-    await playerGameSave(team.id, toSave);
-  }
+  await matchSave(team.id, [...inGame.playersToSave, ...onDeck.playersToSave]);
 }
