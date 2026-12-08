@@ -666,6 +666,7 @@ class Module {
             list: e.expression.expression,
             pattern,
             index: index ? this.text(index.name) : null,
+            indexName: index?.name,
             key: item.key,
             children: [item],
             node: e,
@@ -824,8 +825,11 @@ class Module {
                 let pattern = this.text(node.pattern.name)
                 let params = node.index ? `${pattern}, ${node.index}` : pattern
                 // Without a key, an item is its own key, so it never changes.
-                let names = bindingNames(node.pattern.name).map(id => id.text)
-                let scope = { params, each: true, names: new Set([...names, ...(node.index ? [node.index] : [])]), fixed: new Set(node.key ? [] : names) }
+                let names = bindingNames(node.pattern.name)
+                // What the item and index are, for the checker to tell them from
+                // a name in a handler that only looks the same.
+                let symbols = new Set([...names, ...(node.indexName ? bindingNames(node.indexName) : [])].map(id => this.resolve(id)))
+                let scope = { params, each: true, symbols, fixed: new Set(node.key ? [] : names.map(id => id.text)) }
                 let key = node.key ? this.getter(scope, node.key) : "null"
                 let make = this.make(node.children, scope)
                 // A handler in an item that uses it: the list keeps each
@@ -898,9 +902,11 @@ class Module {
             if (!this.cx.on.includes(fn.as)) this.cx.on.push(fn.as)
             return fn.as
         }
-        let names = f.scope?.names ?? new Set()
+        // The item and index themselves, not a name of the handler's own
+        // that looks the same (`players.filter(player => ...)`).
+        let symbols = f.scope?.symbols
         let uses = false
-        this.names(a.expr, id => uses ||= names.has(id.text))
+        if (symbols) this.names(a.expr, id => uses ||= symbols.has(this.resolve(id)))
         let name = this.fresh(this.callee(e) ?? a.name)
         if (uses) {
             // Lifted out once for every item: it finds its item, and index,
@@ -940,7 +946,7 @@ class Module {
         if (nodes.length === 1 && nodes[0].type === "element" && nodes[0].component) {
             return `${arrow(scope)} => ${this.call(nodes[0], scope)}`
         }
-        let f = this.fragment(nodes, scope ?? { params: "", names: new Set() })
+        let f = this.fragment(nodes, scope ?? { params: "" })
         return `{ t: $t${f.t}, b: ${f.b}${f.once ? `, o: ${f.once}` : ""} }`
     }
 
@@ -964,7 +970,7 @@ class Module {
         }
         if (!hasContent(node)) return `${node.tag}(${props.length ? `{ ${props.join(", ")} }` : "{}"})`
         if (scope?.params || scope?.content) this.fail(node.node, `<${node.tag}> with content can't go in a list item or in other content`)
-        let c = this.fragment(node.children, { params: "", names: new Set(), content: true }, true)
+        let c = this.fragment(node.children, { params: "", content: true }, true)
         this.use("withContent")
         props.push("children: $children")
         return `withContent($, { t: $t${c.t}, b: ${c.b}${c.once ? `, o: ${c.once}` : ""} }, $children => ${node.tag}({ ${props.join(", ")} }))`

@@ -446,6 +446,7 @@ function set(node: Node, what: string, value: unknown) {
     if (text instanceof Text && !text.nextSibling) text.data = String(value ?? "");
     else node.textContent = String(value ?? "");
   } else if (what === "innerHTML") {
+    // An element's HTML, as it is: a string the app made, never user text.
     (node as Element).innerHTML = String(value ?? "");
   } else if (what === "value") {
     // The default too (the attribute), as markup with a value has: a

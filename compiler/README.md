@@ -2,7 +2,7 @@
 
 The `.tsx` function-component compiler from
 [`../timer/src/tsx-context`](https://github.com/jon49/timer/tree/master/src/tsx-context/compiler)
-(copied at timer commit `482f3b1`). Its README there explains what a
+(copied at timer commit `87aa544`). Its README there explains what a
 component is and what each piece of markup compiles to: a component is a
 function whose last statement returns JSX, and the compiler lifts its inner
 functions, and the code in its markup, out to module level as plain
@@ -19,17 +19,18 @@ a block's anchor is a comment there. A list updates in place the items whose
 key is where it was, and moves only those out of order.
 
 - `compile.js`: reads a `.tsx` file with TypeScript's parser, asks its
-  checker what each name refers to, and rewrites each component. Soccer's
-  changes since 482f3b1, sent to timer in `~/r/compiler-context.txt`: a
-  handler in a list item may use the item (lifted once, it finds the item
-  with the runtime's `itemOf`); a handler written as one call is named for
-  the function it calls; `innerHTML` can't go with children, and a static
-  one is written into the template.
+  checker what each name refers to, and rewrites each component. Unchanged:
+  timer took soccer's changes (`~/r/compiler-context.txt`): a handler in a
+  list item may use the item (lifted once, it finds the item with the
+  runtime's `itemOf`), decided by the item's symbol, not its name; a
+  handler written as one call is named for the function it calls;
+  `innerHTML` can't go with children, and a static one is written into the
+  template.
 - `vite-plugin.js`: runs it before Vite's own TSX transform. Unchanged.
   `vite.config.ts` points it at the runtime, `src/web/app/runtime.ts`.
 - `print.js`: `node compiler/print.js src/web/pages/teams.page.tsx` prints
   what a file compiles to. Unchanged.
-- `jsx.d.ts`: the types the markup is checked against, with `innerHTML`.
+- `jsx.d.ts`: the types the markup is checked against. Unchanged.
 
 Soccer's earlier copy, of timer's tsx-closure, gained content between a
 component's tags, the `import { a as b }` fix and the `jsx.d.ts` additions;
