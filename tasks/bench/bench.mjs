@@ -5,13 +5,17 @@
 //   match: 6 rounds in the play view: queue 7 players, swap all, start,
 //          4 moves of one player, 3 goals, pause, all out (app:done after each tap)
 // and the JS heap (after GC) and DOM nodes on the match page afterwards.
+// PROFILE=path also records a CPU profile of each run's match workload, to
+// path-N.cpuprofile (open in Chrome DevTools, or sum with prof.mjs).
 import { chromium } from "@playwright/test"
+import { writeFileSync } from "node:fs"
 
 let base = process.argv[2] ?? "http://localhost:8020"
 let runs = +(process.argv[3] ?? 5)
 const PLAYERS = ["Ann", "Bo", "Cy", "Dee", "Eve", "Fay", "Gus", "Hal", "Ivy", "Jo", "Kai", "Lu"]
 
 let browser = await chromium.launch()
+let profiled = 0
 
 async function one() {
   let context = await browser.newContext()
@@ -83,6 +87,12 @@ async function one() {
   let positions = await page.locator(".match-field [data-position]").count()
   let player = (name) => page.locator("[data-player-id]", { has: page.locator(".player-name", { hasText: new RegExp(`^${name}\\b`) }) })
   let pos = (i) => page.locator(`.match-field [data-position="${i}"]`)
+  let profile = process.env.PROFILE
+  if (profile) {
+    await cdp.send("Profiler.enable")
+    await cdp.send("Profiler.setSamplingInterval", { interval: 100 })
+    await cdp.send("Profiler.start")
+  }
   let match = await measure(async () => {
     for (let round = 0; round < 6; round++) {
       let names = PLAYERS.slice(round % 3, (round % 3) + positions)
@@ -102,6 +112,10 @@ async function one() {
       await tap("allOut", () => page.click("button:has-text('All Out')"))
     }
   })
+  if (profile) {
+    let result = await cdp.send("Profiler.stop")
+    writeFileSync(`${profile}-${profiled++}.cpuprofile`, JSON.stringify(result.profile))
+  }
   await cdp.send("HeapProfiler.collectGarbage")
   let m = await metrics()
   await context.close()
