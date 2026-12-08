@@ -1,4 +1,4 @@
-import { entries } from "idb-keyval";
+import { entries } from "../data/db.js";
 import * as globalDb from "../data/global-model.js";
 import { reject } from "../data/utils.js";
 import { header } from "../app/layout.js";
