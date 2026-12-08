@@ -31,7 +31,11 @@
 // - `ref={variable}` puts the element in the variable.
 // - `{cond && <X/>}`, `{cond ? <X/> : <Y/>}` and `{list.map(x => <X key={...}/>)}`
 //   are blocks. A block holds one element or one component. A list item can't
-//   hold another list, a ref, or a handler that uses the item.
+//   hold another list or a ref. A handler in a list item may use the item
+//   (`onclick={() => remove(item)}`): it's lifted out once, and finds its
+//   item from the element (`itemOf`), which the list keeps it on.
+// - `innerHTML={html}` sets an element's HTML (an SVG made as a string); the
+//   element has nothing else between its tags.
 // - On a component, an `onSomething={fn}` prop updates this component after
 //   `fn` runs. Props are read once, when the component is made.
 // - A component has one top-level element, or a <>fragment</> if it is only
@@ -59,7 +63,7 @@ const lineBreak = "\u0000"
 const unsafeParents = new Set(["table", "thead", "tbody", "tfoot", "tr", "colgroup", "select", "optgroup", "option", "datalist",
     "pre", "textarea", "listing", "title", "script", "style", "template", "noscript", "iframe", "p"])
 // What the compiled code imports from the runtime, which a lifted function mustn't hide.
-const runtimeNames = ["Bound", "after", "clone", "each", "fill", "follow", "on", "once", "template", "update", "when", "withContent"]
+const runtimeNames = ["Bound", "after", "clone", "each", "fill", "follow", "itemOf", "on", "once", "template", "update", "when", "withContent"]
 
 // With `debug`, the context's fields keep their variables' names.
 export function compile(source, { file = "Component.tsx", runtime = "../compiler/runtime.ts", debug = false } = {}) {
@@ -823,7 +827,10 @@ class Module {
                 let names = bindingNames(node.pattern.name).map(id => id.text)
                 let scope = { params, each: true, names: new Set([...names, ...(node.index ? [node.index] : [])]), fixed: new Set(node.key ? [] : names) }
                 let key = node.key ? this.getter(scope, node.key) : "null"
-                f.entries.push(`[${p.at}, each(${this.getter(f.scope, node.list)}, ${key}, ${this.make(node.children, scope)})]`)
+                let make = this.make(node.children, scope)
+                // A handler in an item that uses it: the list keeps each
+                // item on its element, for the handler to find.
+                f.entries.push(`[${p.at}, each(${this.getter(f.scope, node.list)}, ${key}, ${make}${scope.items ? ", true" : ""})]`)
                 html += p.html
             }
         }
@@ -854,9 +861,14 @@ class Module {
         if (ref) f.refs.push(`${ref.field} = ${isRoot ? "$root" : x ? `$x.${x}` : `follow($root, ${at})`}`)
         if (owned) f.once.push(`[${at}, "owner"]`)
 
+        // `innerHTML` replaces whatever is between the tags, and with it the
+        // nodes a binding would find there by its path.
+        let html = node.attrs.find(a => a.name === "innerHTML")
+        if (html && node.children.some(c => c.value !== lineBreak)) this.fail(node.node, "an element with innerHTML has nothing else between its tags")
         let attrs = []
         if (x) attrs.push(`x="${x}"`)
         for (let a of node.attrs) {
+            if (a === html && a.kind === "static") continue
             if (a.kind === "static") attrs.push(a.value === true ? a.name : `${a.name}="${a.value.replace(/"/g, "&quot;")}"`)
             else if (a.kind === "dynamic") this.bind(f, at, a.name, a.expr)
             else if (a.kind === "event") attrs.push(`_${a.name}="${this.handler(f, a)}"`)
@@ -867,6 +879,9 @@ class Module {
             // A space, so that the first write sets a text node's data
             // rather than making one.
             if (!unsafeParents.has(node.tag)) inner = " "
+        } else if (html?.kind === "static") {
+            // Written as it is into the template.
+            inner = html.value === true ? "" : html.value
         } else inner = this.nodes(f, node.children, unsafeParents.has(node.tag) ? null : path)
         if (isRoot && !f.scope) attrs.unshift("data-root")
         let open = `<${node.tag}${attrs.map(a => " " + a).join("")}>`
@@ -883,15 +898,39 @@ class Module {
             if (!this.cx.on.includes(fn.as)) this.cx.on.push(fn.as)
             return fn.as
         }
-        for (let name of f.scope?.names ?? []) {
-            let uses = false
-            this.names(a.expr, id => uses ||= id.text === name)
-            if (uses) this.fail(a.expr, `a handler in a list item can't use ${name}: it's lifted out once for every item`)
-        }
-        let name = this.fresh(a.name)
-        this.cx.lifted.push(this.callable(name, a.expr))
+        let names = f.scope?.names ?? new Set()
+        let uses = false
+        this.names(a.expr, id => uses ||= names.has(id.text))
+        let name = this.fresh(this.callee(e) ?? a.name)
+        if (uses) {
+            // Lifted out once for every item: it finds its item, and index,
+            // from the element, where the list keeps them.
+            f.scope.items = true
+            this.use("itemOf")
+            if (ts.isArrowFunction(e) || ts.isFunctionExpression(e)) noArguments(this, e)
+            let code = dedent(this.code(e), indentOf(this.sf.text, e.getStart(this.sf)))
+            this.cx.lifted.push(`function ${name}($, $e, $el) {\n    let [${f.scope.params}] = itemOf($el)\n    return (${code})($e, $el)\n}`)
+        } else this.cx.lifted.push(this.callable(name, a.expr))
         this.cx.on.push(name)
         return name
+    }
+
+    // A handler written in place that only calls one of the component's
+    // functions (`() => remove(item)`) is named for it (`remove$0`), so
+    // that it reads as what it does: in the markup, and to whatever reports
+    // which handler ran.
+    callee(e) {
+        if (!ts.isArrowFunction(e) && !ts.isFunctionExpression(e)) return
+        let body = e.body
+        if (ts.isBlock(body)) {
+            let only = body.statements.length === 1 && body.statements[0]
+            body = only && (ts.isReturnStatement(only) || ts.isExpressionStatement(only)) && only.expression
+        }
+        body = body && unparen(body)
+        if (body && ts.isAwaitExpression(body)) body = unparen(body.expression)
+        if (!body || !ts.isCallExpression(body) || !ts.isIdentifier(body.expression)) return
+        let fn = this.cx.fns.get(this.resolve(body.expression))
+        return fn && `${fn.as}$`
     }
 
     // A block's content: a function that makes a component, or a template

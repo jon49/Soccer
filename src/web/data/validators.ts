@@ -42,11 +42,6 @@ export const queryTeamIdValidator = {
   teamId: createTeamId("Query Team ID"),
 };
 
-export const queryTeamIdPlayerIdValidator = {
-  ...queryTeamIdValidator,
-  playerId: createIdNumber("Query Player ID"),
-};
-
 export const queryTeamIdGameIdValidator = {
   ...queryTeamIdValidator,
   gameId: createIdNumber("Query Game ID"),

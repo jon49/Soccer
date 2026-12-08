@@ -19,13 +19,17 @@ a block's anchor is a comment there. A list updates in place the items whose
 key is where it was, and moves only those out of order.
 
 - `compile.js`: reads a `.tsx` file with TypeScript's parser, asks its
-  checker what each name refers to, and rewrites each component. Unchanged.
+  checker what each name refers to, and rewrites each component. Soccer's
+  changes since 482f3b1, sent to timer in `~/r/compiler-context.txt`: a
+  handler in a list item may use the item (lifted once, it finds the item
+  with the runtime's `itemOf`); a handler written as one call is named for
+  the function it calls; `innerHTML` can't go with children, and a static
+  one is written into the template.
 - `vite-plugin.js`: runs it before Vite's own TSX transform. Unchanged.
   `vite.config.ts` points it at the runtime, `src/web/app/runtime.ts`.
 - `print.js`: `node compiler/print.js src/web/pages/teams.page.tsx` prints
   what a file compiles to. Unchanged.
-- `jsx.d.ts`: the types the markup is checked against. Timer's, plus
-  `innerHTML`.
+- `jsx.d.ts`: the types the markup is checked against, with `innerHTML`.
 
 Soccer's earlier copy, of timer's tsx-closure, gained content between a
 component's tags, the `import { a as b }` fix and the `jsx.d.ts` additions;
@@ -38,6 +42,6 @@ once its handler finishes; what a handler returns or rejects with is toasted;
 each finished handler fires `app:done` (with the name a renamed function had
 in the source); a submit or a link with a handler doesn't navigate; `run($,
 name, fn, ...args)` runs a handler from code; `make()` makes a component from
-code; `enqueue()` and `destroy()` for the router; an `innerHTML` binding;
+code; `enqueue()` and `destroy()` for the router;
 `value=` and `checked=` set the default (the attribute) too; and a callback
 prop that returns a promise updates its parent once the promise settles.

@@ -40,6 +40,10 @@ declare global {
     app?: Context;
     // The component whose handlers an element in another's content calls.
     owner?: Context;
+    // A list item's root, in a list whose items have handlers that use
+    // them: its item and index (`itemOf`).
+    $item?: unknown;
+    $index?: number;
   }
 }
 
@@ -162,8 +166,9 @@ export function run(
   fn: (...args: any[]) => unknown,
   ...args: unknown[]
 ) {
-  // A lifted function renamed to keep clear of the module's names: `swap$1`.
-  let action = name.replace(/\$\d+$/, "");
+  // A lifted function renamed to keep clear of the module's names, `swap$1`,
+  // or a handler named for the function it calls, `swap$0`: `swap`.
+  let action = name.replace(/(\$\d+)+$/, "");
   let started = 0;
   return enqueue(async () => {
     started = performance.now();
@@ -545,9 +550,18 @@ class When {
 }
 
 // {list.map(item => <X key={...} />)}: one per item, by key (else the item
-// itself), in the list's order.
-export function each(list: Get, key: Get | null, make: Make): BlockSpec {
-  return { create: ($, at) => new Each($, at, list, key, make) };
+// itself), in the list's order. `items`: its items have handlers that use
+// them, so each one's root keeps its item and index.
+export function each(list: Get, key: Get | null, make: Make, items = false): BlockSpec {
+  return { create: ($, at) => new Each($, at, list, key, make, items) };
+}
+
+// The item and index of the list item `el` is in, for a handler there that
+// uses them.
+export function itemOf(el: Element): [any, number] {
+  let at: Element | null = el;
+  while (at && !("$item" in at)) at = at.parentElement;
+  return at ? [at.$item, at.$index!] : [undefined, -1];
 }
 
 class Each {
@@ -560,7 +574,14 @@ class Each {
     readonly list: Get,
     readonly key: Get | null,
     readonly make: Make,
+    readonly items: boolean,
   ) {}
+
+  // Keeps `one` and its index on its root, for its handlers (`itemOf`).
+  private keep(made: Made, one: unknown, i: number) {
+    made.root.$item = one;
+    made.root.$index = i;
+  }
 
   // The items with the same key in the same place as last time update where
   // they are, with no Map, so adding to the end of a long list touches only
@@ -573,6 +594,7 @@ class Each {
       if (rest) rest.push(one);
       else if (i < keys.length && keys[i] === (key ? key(c, one, i) : one)) {
         shown[i].bound?.update(one, i);
+        if (this.items) this.keep(shown[i], one, i);
         i++;
       } else rest = [one];
     }
@@ -608,6 +630,7 @@ class Each {
         fresh.push(made);
         from.push(-1);
       }
+      if (this.items) this.keep(made, one, i);
       shown.push(made);
       keys.push(k);
       i++;
@@ -653,12 +676,4 @@ function staying(from: number[]) {
   }
   for (let i = tails.length ? tails[tails.length - 1] : -1; i >= 0; i = prev[i]) stay[i] = true;
   return stay;
-}
-
-// Shows a component in `host`: a component with one top-level element goes at
-// the end of it; one with more fills it.
-export function mount<P>(host: Element, C: ComponentFn<P>, props: P = {} as P) {
-  let root = make(C, props, host);
-  if (root !== host) host.append(root);
-  mounted(host);
 }

@@ -66,6 +66,9 @@ async function load({ query }: LoadContext): Promise<Props> {
 function Share(props: PageProps<Props>) {
   let team = props.team;
   let invite = props.invite;
+  // Which of the invite link's buttons copied it: "copy", or "share" with
+  // no share sheet.
+  let copied = "";
   let members = props.members;
 
   function shared() {
@@ -82,19 +85,23 @@ function Share(props: PageProps<Props>) {
       : "Leave this team? It will be removed from this device.";
   }
 
-  // The invite link's Copy button.
-  async function copyInvite(_: Event, button: HTMLButtonElement) {
+  // Copies the invite link, or selects it to copy by hand.
+  async function copy(by: string) {
     try {
-      await navigator.clipboard.writeText(button.dataset.url ?? "");
-      button.textContent = "Copied!";
+      await navigator.clipboard.writeText(inviteHref());
+      copied = by;
     } catch {
       (document.getElementById("invite-link") as HTMLInputElement | null)?.select();
     }
   }
 
-  async function shareInvite(e: Event, button: HTMLButtonElement) {
-    if (!navigator.share) return copyInvite(e, button);
-    await navigator.share({ title: "Join my team", url: button.dataset.url }).catch(() => {});
+  function copyInvite() {
+    return copy("copy");
+  }
+
+  async function shareInvite() {
+    if (!navigator.share) return copy("share");
+    await navigator.share({ title: "Join my team", url: inviteHref() }).catch(() => {});
   }
 
   async function share() {
@@ -137,12 +144,12 @@ function Share(props: PageProps<Props>) {
     let made = await spaceInviteCreate(team.id as string);
     if (!made.ok) return reject(`Could not create an invite link. ${made.message}`);
     invite = made.json.code;
+    copied = "";
   }
 
-  async function removeCoach(e: Event, form: HTMLFormElement) {
+  async function removeCoach(e: Event, form: HTMLFormElement, user: string) {
     if (!confirmed(e, form)) return;
-    let user = form.dataset.user;
-    if (!user || !/^[\w-]+$/.test(user)) return reject("Unknown coach.");
+    if (!/^[\w-]+$/.test(user)) return reject("Unknown coach.");
     let teamId = team.id as string;
     let removed = await spaceMemberRemove(teamId, user);
     if (!removed.ok && removed.status !== 404) {
@@ -204,14 +211,14 @@ function Share(props: PageProps<Props>) {
           {invite && <input id="invite-link" type="text" readonly value={inviteHref()} />}
           {invite ? " " : ""}
           {invite && (
-            <button type="button" onclick={copyInvite} data-url={inviteHref()}>
-              Copy
+            <button type="button" onclick={copyInvite}>
+              {copied === "copy" ? "Copied!" : "Copy"}
             </button>
           )}
           {invite ? " " : ""}
           {invite && (
-            <button type="button" onclick={shareInvite} data-url={inviteHref()}>
-              Share
+            <button type="button" onclick={shareInvite}>
+              {copied === "share" ? "Copied!" : "Share"}
             </button>
           )}
         </div>
@@ -233,7 +240,7 @@ function Share(props: PageProps<Props>) {
                       <button data-confirm={leaveQuestion()}>Leave team</button>
                     </form>
                   ) : (
-                    <form onsubmit={removeCoach} data-user={member.user}>
+                    <form onsubmit={(e, form) => removeCoach(e, form, member.user)}>
                       <button
                         data-confirm={`Remove ${member.email} from this team? They lose access the next time they sync.`}
                       >

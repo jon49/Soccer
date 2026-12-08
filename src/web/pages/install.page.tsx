@@ -13,7 +13,7 @@ function Install(_props: PageProps<{}>) {
     <>
       <h2>Install the app</h2>
 
-      <div id="install">
+      <div>
         <p class="installed-note">
           You're using the installed app. To put it on another phone or computer, open this site
           there and follow its steps below.
@@ -65,9 +65,7 @@ function Install(_props: PageProps<{}>) {
                 </li>
                 <li>Open Soccer from your home screen.</li>
               </ol>
-              <p class="muted">
-                Needs iOS 16.4 or later. On an older iPhone, open this page in Safari.
-              </p>
+              <p>Needs iOS 16.4 or later. On an older iPhone, open this page in Safari.</p>
             </details>
             <details data-device="android-chrome">
               <summary>Android: Chrome or Edge</summary>
@@ -134,7 +132,7 @@ function Install(_props: PageProps<{}>) {
                   Click <strong>Add</strong>. Soccer opens from the Dock like any other app.
                 </li>
               </ol>
-              <p class="muted">Needs macOS Sonoma (14) or later.</p>
+              <p>Needs macOS Sonoma (14) or later.</p>
             </details>
             <details data-device="desktop-firefox">
               <summary>Computer: Firefox</summary>

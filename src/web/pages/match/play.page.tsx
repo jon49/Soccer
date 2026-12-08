@@ -101,7 +101,6 @@ function FieldRow(props: { row: Row }) {
       {props.row.cells.map((cell) => (
         <div
           key={cell.position}
-          id={`in-player-${cell.position}`}
           class={
             cell.player
               ? "player-card"
@@ -124,7 +123,6 @@ function FieldRow(props: { row: Row }) {
                 {cell.player.sub && <small class="sub-mark">sub</small>}
               </span>
               <span
-                id={`in-player-${cell.position}-timer`}
                 class="player-time"
                 data-timer
                 data-start={cell.player.start}
@@ -350,11 +348,8 @@ function Play(props: PageProps<Props>, { update, onMount, onDestroy }: Life) {
   }
 
   // A not-playing player, back on the bench.
-  async function backIn(_: Event, el: HTMLElement) {
-    let { teamId, gameId, playerId } = await validateObject(
-      { ...ids(), playerId: el.dataset.backIn },
-      queryTeamGamePlayerValidator,
-    );
+  async function backIn(playerId: number) {
+    let { teamId, gameId } = props;
     let [player] = await playerGameAllGet(teamId, gameId, [playerId]);
     player.status = { _: "out" };
     await playerGameSave(teamId, player);
@@ -509,7 +504,7 @@ function Play(props: PageProps<Props>, { update, onMount, onDestroy }: Life) {
         {/* Tapping the clock starts or pauses the game. */}
         {m.status === "ended" && (
           <span class="match-clock">
-            <span id="gameTimer" data-timer data-static data-total={m.clock.total}>
+            <span data-timer data-static data-total={m.clock.total}>
               00:00
             </span>
           </span>
@@ -522,7 +517,7 @@ function Play(props: PageProps<Props>, { update, onMount, onDestroy }: Life) {
             onclick={pauseGame}
             aria-label="Pause the game"
           >
-            <span id="gameTimer" data-timer data-start={m.clock.start} data-total={m.clock.total}>
+            <span data-timer data-start={m.clock.start} data-total={m.clock.total}>
               00:00
             </span>
             <small>tap to pause</small>
@@ -536,7 +531,7 @@ function Play(props: PageProps<Props>, { update, onMount, onDestroy }: Life) {
             onclick={startGame}
             aria-label="Start the game"
           >
-            <span id="gameTimer" data-timer data-flash data-start={m.clock.start}>
+            <span data-timer data-flash data-start={m.clock.start}>
               00:00
             </span>
             <small>tap to start</small>
@@ -683,7 +678,7 @@ function Play(props: PageProps<Props>, { update, onMount, onDestroy }: Life) {
           <div class="bench-scroll">
             <ul id="onDeckList" class="bench-list">
               {m.onDeck.map((player) => (
-                <li key={player.playerId} id={`on-deck-${player.playerId}`}>
+                <li key={player.playerId}>
                   <button
                     type="button"
                     class="bench-item"
@@ -703,7 +698,7 @@ function Play(props: PageProps<Props>, { update, onMount, onDestroy }: Life) {
             </ul>
             <ul id="outPlayersList" class="bench-list">
               {m.out.map((player) => (
-                <li key={player.playerId} id={`outPlayer${player.playerId}`}>
+                <li key={player.playerId}>
                   <button
                     type="button"
                     class="bench-item game-shader"
@@ -716,7 +711,6 @@ function Play(props: PageProps<Props>, { update, onMount, onDestroy }: Life) {
                       {player.sub && <small class="sub-mark">sub</small>}
                     </span>
                     <span
-                      id={`outPlayer${player.playerId}-timer`}
                       class="player-time"
                       data-timer
                       data-total={player.total}
@@ -738,12 +732,11 @@ function Play(props: PageProps<Props>, { update, onMount, onDestroy }: Life) {
                 <summary>Not playing ({m.notPlaying.length})</summary>
                 <ul id="notPlayingList" class="bench-list">
                   {m.notPlaying.map((player) => (
-                    <li key={player.playerId} id={`not-playing-${player.playerId}`}>
+                    <li key={player.playerId}>
                       <button
                         type="button"
                         class="bench-item game-shader"
-                        onclick={backIn}
-                        data-back-in={player.playerId}
+                        onclick={() => backIn(player.playerId)}
                         aria-label={`Place ${player.name} back on the bench.`}
                       >
                         <span class="player-name">
@@ -752,7 +745,6 @@ function Play(props: PageProps<Props>, { update, onMount, onDestroy }: Life) {
                           {player.sub && <small class="sub-mark">sub</small>}
                         </span>
                         <span
-                          id={`not-playing-${player.playerId}-timer`}
                           class="player-time"
                           data-timer
                           data-total={player.total}

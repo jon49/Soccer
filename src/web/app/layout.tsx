@@ -63,8 +63,15 @@ function Header(props: Props, { update, onMount, onDestroy }: Life) {
     return saved !== "light" && saved !== "dark";
   }
 
-  function next() {
-    return saved === "dark" ? "light" : "dark";
+  // The theme a tap switches to: away from the saved one, or from the
+  // system's.
+  function next(): "dark" | "light" {
+    let showing = followsSystem()
+      ? matchMedia("(prefers-color-scheme: dark)").matches
+        ? "dark"
+        : "light"
+      : saved;
+    return showing === "dark" ? "light" : "dark";
   }
 
   function icon(next: string) {
@@ -77,8 +84,8 @@ function Header(props: Props, { update, onMount, onDestroy }: Life) {
       : "Everything is synced. Tap to sync now.";
   }
 
-  async function theme(_: Event, el: HTMLElement) {
-    let theme: "dark" | "light" = el.dataset.theme === "dark" ? "dark" : "light";
+  async function theme() {
+    let theme = next();
     await db.setTheme(theme);
     document.documentElement.dataset.theme = theme;
     saved = theme;
@@ -127,7 +134,6 @@ function Header(props: Props, { update, onMount, onDestroy }: Life) {
                 <button
                   type="button"
                   onclick={theme}
-                  data-theme="dark"
                   class="theme-system-light"
                   aria-label="Switch to dark theme"
                 >
@@ -136,7 +142,6 @@ function Header(props: Props, { update, onMount, onDestroy }: Life) {
                 <button
                   type="button"
                   onclick={theme}
-                  data-theme="light"
                   class="theme-system-dark"
                   aria-label="Switch to light theme"
                 >
@@ -144,24 +149,13 @@ function Header(props: Props, { update, onMount, onDestroy }: Life) {
                 </button>
               </span>
             ) : (
-              <span id="theme" data-theme={saved}>
-                <button
-                  type="button"
-                  onclick={theme}
-                  data-theme={next()}
-                  aria-label={`Switch to ${next()} theme`}
-                >
+              <span id="theme">
+                <button type="button" onclick={theme} aria-label={`Switch to ${next()} theme`}>
                   {icon(next())}
                 </button>
               </span>
             )}{" "}
-            <button
-              id="syncCount"
-              type="button"
-              onclick={syncNow}
-              title={syncLabel()}
-              aria-label={syncLabel()}
-            >
+            <button type="button" onclick={syncNow} title={syncLabel()} aria-label={syncLabel()}>
               &#128259; {count ? `(${count})` : ""}
             </button>{" "}
             <a href="/web/settings" role="button" class="nc-button" aria-label="Settings">

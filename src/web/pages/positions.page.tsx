@@ -36,7 +36,7 @@ function PositionNames(props: { names: string[]; first: number }) {
   return (
     <fieldset class="names nc-join">
       {props.names.map((name, i) => (
-        <input key={i} id={`position${props.first + i}`} name="names[]" value={name} />
+        <input key={i} name="names[]" value={name} />
       ))}
     </fieldset>
   );
@@ -69,17 +69,16 @@ function Positions(props: PageProps<Props>) {
     return name ? `Formation: ${name}` : "No positions yet";
   }
 
-  // + and −: a position more or less in a row, or a row above or below.
-  async function gridSize(_: Event, button: HTMLButtonElement) {
+  // + and −: a position more or less in a row (`by`), or a row above (row
+  // -1) or below (the row after the last).
+  async function resize(row: number, by: 1 | -1) {
     let teamId = props.team.id;
-    let action = button.dataset.action;
-    let row = +button.dataset.row!;
     let o = await positionGetAll(teamId);
 
     let fresh = o.positions;
     let xs = fresh[row];
     if (xs) {
-      xs.length = action === "inc" ? xs.length + 1 : Math.max(0, xs.length - 1);
+      xs.length = Math.max(0, xs.length + by);
       for (let j = 0; j < xs.length; j++) xs[j] ??= "";
     }
     if (row === -1) fresh.unshift([""]);
@@ -92,6 +91,22 @@ function Positions(props: PageProps<Props>) {
     rows = rowsOf(fresh);
     await guide?.refresh(await teamGet(teamId));
     return "Saved!";
+  }
+
+  function addRowAbove() {
+    return resize(-1, 1);
+  }
+
+  function addRowBelow() {
+    return resize(rows.length, 1);
+  }
+
+  function addPosition(row: number) {
+    return resize(row, 1);
+  }
+
+  function removePosition(row: number) {
+    return resize(row, -1);
   }
 
   async function editPositions(_: Event, form: HTMLFormElement) {
@@ -135,7 +150,7 @@ function Positions(props: PageProps<Props>) {
       </p>
 
       <div class="formation-editor">
-        <figure id="formationPreview" class="formation-preview">
+        <figure class="formation-preview">
           <div class="pitch" innerHTML={formationSvg(grid(), { preview: true })}></div>
           <figcaption>{caption()}</figcaption>
         </figure>
@@ -144,11 +159,8 @@ function Positions(props: PageProps<Props>) {
           <form id="positionsForm" class="form" onchange={editPositions}>
             <div class="names-row empty-row">
               <button
-                id="inc--1"
                 type="button"
-                onclick={gridSize}
-                data-action="inc"
-                data-row="-1"
+                onclick={addRowAbove}
                 class="inc add-row"
                 aria-label="Add a row at the top"
               >
@@ -158,11 +170,8 @@ function Positions(props: PageProps<Props>) {
             {rows.map((row) => (
               <div key={row} class="names-row">
                 <button
-                  id={`dec-${row.index}`}
                   type="button"
-                  onclick={gridSize}
-                  data-action="dec"
-                  data-row={row.index}
+                  onclick={() => removePosition(row.index)}
                   class="inc"
                   aria-label={`Remove a position from row ${row.index + 1}`}
                 >
@@ -170,11 +179,8 @@ function Positions(props: PageProps<Props>) {
                 </button>
                 <PositionNames names={row.names} first={row.first} />
                 <button
-                  id={`inc-${row.index}`}
                   type="button"
-                  onclick={gridSize}
-                  data-action="inc"
-                  data-row={row.index}
+                  onclick={() => addPosition(row.index)}
                   class="inc"
                   aria-label={`Add a position to row ${row.index + 1}`}
                 >
@@ -184,11 +190,8 @@ function Positions(props: PageProps<Props>) {
             ))}
             <div class="names-row empty-row">
               <button
-                id={`inc-${rows.length}`}
                 type="button"
-                onclick={gridSize}
-                data-action="inc"
-                data-row={rows.length}
+                onclick={addRowBelow}
                 class="inc add-row"
                 aria-label="Add a row at the bottom"
               >

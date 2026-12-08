@@ -124,7 +124,7 @@ function Settings(props: PageProps<Props>) {
             />{" "}
             Disable auto-sync during games
           </label>
-          <p class="muted">
+          <p>
             When on, the app will not auto-sync while you are on a match page. You can still tap the
             sync button to sync manually.
           </p>
@@ -137,7 +137,7 @@ function Settings(props: PageProps<Props>) {
             <input type="checkbox" name="showHelp" checked={!props.hideHelp} /> Show the Getting
             started steps
           </label>
-          <p class="muted">
+          <p>
             Shows the Getting started steps on a team until its first game. The ? at the top of a
             page always explains that page.
           </p>

@@ -59,7 +59,8 @@ declare namespace JSX {
         popovertargetaction?: "show" | "hide" | "toggle"
         maxlength?: number | string
         readonly?: boolean
-        // Soccer's: the element's HTML, set as it is (runtime.ts).
+        // The element's HTML, set as it is: an SVG made as a string. Nothing
+        // else goes between its tags.
         innerHTML?: string
         [data: `data-${string}`]: Value
         [aria: `aria-${string}`]: Value

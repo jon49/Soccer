@@ -222,47 +222,6 @@ textarea {
   display: inline;
 }
 
-.rtl {
-  direction: rtl;
-}
-
-.grid-row-1 {
-  grid-row: 1;
-}
-
-.m-0 {
-  margin: 0;
-}
-
-.mb-0 {
-  margin-bottom: 0;
-}
-
-.mt-2 {
-  margin-top: 2em;
-}
-
-.w-auto {
-  width: auto;
-}
-
-.h-fit-content {
-  height: fit-content;
-}
-
-.self-center {
-  align-self: center;
-}
-
-.gap-10 {
-  gap: 10px;
-}
-
-.char-10 {
-  display: inline-block;
-  min-width: 10ch;
-}
-
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(var(--grid-item-width), 1fr));
@@ -953,11 +912,6 @@ th.game-column small {
 
 .pb-1 {
   padding-bottom: 1em;
-}
-
-.dialog-full-screen {
-  max-width: 100vw;
-  height: 100vh;
 }
 
 /* Destructive actions. White text is 8:1 on this red in both schemes. */

@@ -215,7 +215,7 @@ function Games(props: PageProps<Props>) {
             class={`game-card${card.next ? " is-next" : ""}${card.past ? " is-past" : ""}`}
           >
             <a class="game-card-main" href={`/web/match?teamId=${team.id}&gameId=${card.game.id}`}>
-              <span class="game-when">
+              <span>
                 {card.next && <span class="game-next-tag">Next</span>}
                 {card.next ? " " : ""}
                 {formatGameDate(card.game.date)}
@@ -295,11 +295,11 @@ function Games(props: PageProps<Props>) {
           </div>
         </div>
         <label class="toggle">
-          <input id="home" type="checkbox" name="home" />
-          <span class="off full-width condense-padding nc-button" role="button">
+          <input type="checkbox" name="home" />
+          <span class="off condense-padding nc-button" role="button">
             Visiting
           </span>
-          <span class="on full-width condense-padding nc-button" role="button">
+          <span class="on condense-padding nc-button" role="button">
             Home
           </span>
         </label>{" "}

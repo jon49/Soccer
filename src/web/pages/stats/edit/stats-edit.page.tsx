@@ -86,7 +86,7 @@ function StatsEdit(props: PageProps<Props>) {
         </p>
       </Help>
 
-      <div class="row">
+      <div>
         {props.stats.map((stat) => (
           <form key={stat.id} onchange={updateStat}>
             <input type="hidden" name="id" value={String(stat.id)} />

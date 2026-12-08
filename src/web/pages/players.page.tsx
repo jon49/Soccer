@@ -51,15 +51,14 @@ function Players(props: PageProps<Props>) {
     return team.players.filter((x) => playerStatus(x) === "active").length;
   }
 
-  // Saves a player's name, number and status from their row's form.
-  async function savePlayer(form: HTMLFormElement, status?: string) {
-    let playerId = +form.dataset.playerId!;
-    let d = formData(form);
+  // Saves a player's name and number from their row's form, with `status`.
+  async function savePlayer(form: HTMLFormElement, shown: TeamPlayer, status: TeamPlayerStatus) {
+    let playerId = shown.id;
     let {
       name,
       status: newStatus,
       number,
-    } = await validateObject({ ...d, status: status ?? d.status }, dataPlayerNameStatusValidator);
+    } = await validateObject({ ...formData(form), status }, dataPlayerNameStatusValidator);
     let fresh = await teamGet(team.id);
     let player = fresh.players.find((x) => x.id === playerId);
     await assert.isFalse(!player, `Unknown player "${playerId}"`);
@@ -84,15 +83,15 @@ function Players(props: PageProps<Props>) {
     players = players.map((x) => fresh.players.find((y) => y.id === x.id) ?? x);
   }
 
-  async function editPlayer(_: Event, form: HTMLFormElement) {
-    await savePlayer(form);
+  async function editPlayer(form: HTMLFormElement, player: TeamPlayer) {
+    await savePlayer(form, player, playerStatus(player));
     return "Saved!";
   }
 
   // The status button: saves the player with the next status. The button
   // stays, and keeps its focus.
-  async function nextStatus(_: Event, button: HTMLButtonElement) {
-    await savePlayer(formOf(button)!, button.dataset.next);
+  async function nextStatus(button: HTMLButtonElement, player: TeamPlayer) {
+    await savePlayer(formOf(button)!, player, statusAfter(player));
     return "Saved!";
   }
 
@@ -207,7 +206,7 @@ function Players(props: PageProps<Props>) {
       </form>
 
       <h3 id="players">Players ({activeCount()})</h3>
-      {!players.length && <p id="noPlayers">No players have been added.</p>}
+      {!players.length && <p>No players have been added.</p>}
 
       <div class="player-list player-list-head" aria-hidden="true">
         <span>#</span>
@@ -217,8 +216,8 @@ function Players(props: PageProps<Props>) {
       </div>
       <ul id="playerCards" class="player-list">
         {players.map((player) => (
-          <li key={player.id} id={`active-edit-player${player.id}`} class="player-row">
-            <form onchange={editPlayer} data-player-id={player.id}>
+          <li key={player.id} class="player-row">
+            <form onchange={(_, form) => editPlayer(form, player)}>
               <input
                 class="player-number"
                 name="number"
@@ -228,7 +227,6 @@ function Players(props: PageProps<Props>) {
                 aria-label="Number"
               />
               <input
-                class="player-name-input"
                 name="name"
                 type="text"
                 value={player.name}
@@ -237,15 +235,11 @@ function Players(props: PageProps<Props>) {
               />
               {/* A real button, so Tab reaches it and Space or Enter presses
                   it, as a tap does. type=button, so Enter in the name field
-                  doesn't press it. The hidden field sends the status along
-                  when the name or number changes. */}
-              <span id={`player-status-${player.id}`} class="status-toggle">
-                <input type="hidden" name="status" value={playerStatus(player)} />
+                  doesn't press it. */}
+              <span class="status-toggle">
                 <button
-                  id={`player-status-button-${player.id}`}
                   type="button"
-                  onclick={nextStatus}
-                  data-next={statusAfter(player)}
+                  onclick={(_, button) => nextStatus(button, player)}
                   class={`is-${playerStatus(player)} condense-padding nc-button`}
                 >
                   {statusLabel(player)}

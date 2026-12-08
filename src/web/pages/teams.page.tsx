@@ -120,9 +120,7 @@ function Teams(props: PageProps<Props>) {
                 Next step: <a href={card.step.url}>{card.step.title}</a>
               </p>
             )}
-            <a class="team-games" href={`/web/games?teamId=${card.team.id}`}>
-              Games
-            </a>
+            <a href={`/web/games?teamId=${card.team.id}`}>Games</a>
           </li>
         ))}
       </ul>
@@ -164,7 +162,7 @@ function Teams(props: PageProps<Props>) {
 
       {!all && total > cards.length && (
         <p>
-          <a id="allTeams" href="?all" onclick={showAll}>
+          <a href="?all" onclick={showAll}>
             Show all teams.
           </a>
         </p>

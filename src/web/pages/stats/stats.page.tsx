@@ -114,7 +114,7 @@ function Stats(props: PageProps<Props>) {
           sets when a player who has been on a long time is highlighted.
         </p>
       </Help>
-      <nav id="statTabs" class="tabs" aria-label="Stats">
+      <nav class="tabs" aria-label="Stats">
         {tabs.map(([id, label]) => (
           <a
             key={id}
@@ -127,7 +127,7 @@ function Stats(props: PageProps<Props>) {
           </a>
         ))}
       </nav>
-      <p id="statPlayers" class="stat-players">
+      <p class="stat-players">
         <a
           id="statSubs"
           href={showUrl({ subs: !show.subs })}

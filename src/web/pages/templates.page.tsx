@@ -6,7 +6,6 @@ import { definePage, type LoadContext, type PageProps } from "../app/page.js";
 import { navigate } from "../app/router.js";
 import { teamGet } from "../data/repo-team.js";
 import { positionGetAll, positionsSave } from "../data/repo-player-game.js";
-import { required } from "../data/validation.js";
 import { queryTeamIdValidator } from "../data/validators.js";
 import { validateObject } from "promise-validation";
 import { teamNav } from "./_shared-views.js";
@@ -59,10 +58,9 @@ function Templates(props: PageProps<Props>) {
     count = +(e.target as HTMLInputElement).value;
   }
 
-  async function createFormation(_: Event, form: HTMLFormElement) {
+  async function createFormation(grid: number[]) {
     let teamId = props.teamId;
     let o = await positionGetAll(teamId);
-    let grid = await required(grids()[+form.dataset.index!], "Template not found!");
     await positionsSave(teamId, { ...o, positions: setPositions(grid) });
     await navigate(`/web/positions?teamId=${teamId}`, { replace: true });
     return "Saved!";
@@ -100,8 +98,8 @@ function Templates(props: PageProps<Props>) {
       </form>
 
       <div id="templates" class="grid" style="--grid-item-width: 250px;">
-        {grids().map((grid, i) => (
-          <form key={grid} onsubmit={createFormation} class="inline" data-index={i}>
+        {grids().map((grid) => (
+          <form key={grid} onsubmit={() => createFormation(grid)} class="inline">
             <button class="outline secondary formation" innerHTML={formationSvg(grid)}></button>
           </form>
         ))}
