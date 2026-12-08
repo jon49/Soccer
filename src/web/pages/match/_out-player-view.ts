@@ -11,14 +11,11 @@ export async function outPlayersView(o: PlayerStateView) {
 
   return html`
     ${outPlayers.map((x) => {
-      let outPlayerId = `outPlayer${x.playerId}`;
-
       return html`
-<li id="${outPlayerId}">
+<li>
     <button type=button class="bench-item game-shader" data-player-id="${x.playerId}" data-status=out>
         <span class=player-name>${x.name} ${x.number}${subMark(x)}</span>
         <span
-            id="${outPlayerId}-timer"
             class=player-time
             _load="gameTimer"
             data-total="${x.calc.total()}"

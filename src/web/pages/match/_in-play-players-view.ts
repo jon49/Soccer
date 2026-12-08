@@ -12,25 +12,23 @@ export function inPlayersView(state: PlayerStateView) {
       let isGameInPlay = await state.isGameInPlay();
       let staleAfterMs = await state.staleAfterMs();
       let fairShareAttrs = await state.fairShareAttrs();
-      let id = `in-player-${positionIndex}`;
 
       return player
         ? playerCard(
             player,
             playerOnDeck,
             isGameInPlay,
-            id,
             positionIndex,
             staleAfterMs,
             fairShareAttrs,
           )
         : playerOnDeck
           ? html`
-<div id="${id}" class="player-card is-queued" data-position="${positionIndex}">
+<div class="player-card is-queued" data-position="${positionIndex}">
     <span class=position-name>${positionName}</span>
     ${subButton(playerOnDeck, `${playerOnDeck.name} queued`)}
 </div>`
-          : html`<div id="${id}" class="player-card is-empty" data-position="${positionIndex}">${positionName}</div>`;
+          : html`<div class="player-card is-empty" data-position="${positionIndex}">${positionName}</div>`;
     },
     { gridItemWidth: "6.5em" },
   );
@@ -40,17 +38,15 @@ function playerCard(
   player: GamePlayerStatusView<InPlayPlayer>,
   sub: GamePlayerStatusView<OnDeckPlayer> | undefined,
   isGameInPlay: boolean,
-  id: string,
   positionIndex: number,
   staleAfterMs: number | null,
   fairShareAttrs: string,
 ) {
   return html`
-<div id="${id}" class=player-card data-position="${positionIndex}">
+<div class=player-card data-position="${positionIndex}">
     <button type=button class="player-main game-shader" data-player-id="${player.playerId}" data-status=inPlay>
         <span class=player-name>${player.name}${subMark(player)}</span>
         <span
-            id="${id}-timer"
             class=player-time
             _load="gameTimer"
             data-start="${player.calc.getLastStartTime()}"

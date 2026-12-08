@@ -27,7 +27,7 @@ const render = async () => {
           $${when(disableAutoSyncDuringGame, "checked")}>
       Disable auto-sync during games
     </label>
-    <p class=muted>
+    <p>
       When on, the app will not auto-sync while you are on a match page. You
       can still tap the sync button to sync manually.
     </p>
@@ -43,7 +43,7 @@ const render = async () => {
           $${when(!hideHelp, "checked")}>
       Show the Getting started steps
     </label>
-    <p class=muted>
+    <p>
       Shows the Getting started steps on a team until its first game. The ? at
       the top of a page always explains that page.
     </p>

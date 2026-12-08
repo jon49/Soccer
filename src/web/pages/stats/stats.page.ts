@@ -73,8 +73,7 @@ async function render(query: any) {
   let team = await teamGet(teamId);
 
   return html`
-  <h2 class=inline>${team.name}</h2>
-  <a href="/web/stats/edit?teamId=${teamId}">Edit</a>
+  <h2 class=inline>${team.name}</h2> <a href="/web/stats/edit?teamId=${teamId}">Edit</a>
 
   ${helpView(html`
     <p>

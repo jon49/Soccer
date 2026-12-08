@@ -39,7 +39,7 @@ fn score_line(team Team, state ?GameState, scorers []Scorer) string {
 	if scorers.len == 0 {
 		return '\n  <div class="game-score">${score}</div>'
 	}
-	id := 'scorers-${gs.game_id}'
+	id := 'scorers${gs.game_id}'
 	mut credited := 0
 	mut rows := []string{}
 	for x in scorers {

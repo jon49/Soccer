@@ -35,13 +35,7 @@ export { GameTimeCalculator, isInPlayPlayer, isOnDeckPlayer, isOutPlayer };
 
 // Follows a sub's name wherever a match shows it.
 export function subMark(player: TeamPlayer) {
-  return when(
-    player.sub,
-    () =>
-      html`
-        <small class="sub-mark">sub</small>
-      `,
-  );
+  return when(player.sub, () => html` <small class="sub-mark">sub</small>`);
 }
 
 export class PlayerGameTimeCalculator extends PlayerGameTimeCalculatorBase {

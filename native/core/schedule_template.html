@@ -145,7 +145,7 @@
   }
   .badge-home { background: var(--badge-home-bg); color: var(--badge-home-fg); }
   .badge-away { background: var(--badge-away-bg); color: var(--badge-away-fg); }
-  #theme-toggle {
+  #themeToggle {
     position: fixed;
     top: 1rem;
     right: 1rem;
@@ -160,7 +160,7 @@
 </style>
 </head>
 <body>
-<button id="theme-toggle" aria-label="Toggle dark mode" type="button"></button>
+<button id="themeToggle" aria-label="Toggle dark mode" type="button"></button>
 <h1>{{TITLE}}</h1>
 <ul class="schedule">
 {{ITEMS}}
@@ -196,7 +196,7 @@
   // remembered per-browser so it sticks on the next visit. With no explicit
   // choice, the CSS above already follows prefers-color-scheme.
   var root = document.documentElement;
-  var button = document.getElementById("theme-toggle");
+  var button = document.getElementById("themeToggle");
   if (!button) return;
 
   function systemPrefersDark() {

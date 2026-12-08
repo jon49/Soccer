@@ -137,7 +137,7 @@ describe("renderScheduleHtml", () => {
 
   it("includes a theme toggle button wired to persist the viewer's choice", () => {
     let html = renderScheduleHtml(makeTeam());
-    assert.match(html, /<button id="theme-toggle"/);
+    assert.match(html, /<button id="themeToggle"/);
     assert.match(html, /localStorage\.setItem\("theme", next\)/);
     assert.match(html, /localStorage\.getItem\("theme"\)/);
   });
@@ -177,9 +177,9 @@ describe("renderScheduleHtml", () => {
     );
     assert.match(
       html,
-      /<button type="button" class="score-button" popovertarget="scorers-7">Final: 3 – 1<\/button>/,
+      /<button type="button" class="score-button" popovertarget="scorers7">Final: 3 – 1<\/button>/,
     );
-    assert.match(html, /<div class="scorers" id="scorers-7" popover>/);
+    assert.match(html, /<div class="scorers" id="scorers7" popover>/);
     assert.match(html, /Sharks scorers/);
     assert.ok(html.indexOf("<span>Bo<") < html.indexOf("<span>Ann<"), "most points first");
     assert.match(html, /<span>Bo<\/span><span>2 goals<\/span>/);

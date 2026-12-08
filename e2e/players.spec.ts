@@ -139,13 +139,13 @@ test("the Active / Inactive / Sub toggles are in the tab order and work from the
   await a.addPlayer(teamId, "Ann");
   await a.goto(`/web/players?teamId=${teamId}`);
   let { page } = a;
-  let teamToggle = page.locator("#team-active .nc-button:visible");
+  let teamToggle = page.locator("#teamActive .nc-button:visible");
   let status = page.locator(".player-row .status-toggle button");
 
   // Tab from Year lands on the team's toggle; Space flips it.
-  await page.focus("#year-input");
+  await page.focus("#yearInput");
   await page.keyboard.press("Tab");
-  await expect(page.locator("#team-active input")).toBeFocused();
+  await expect(page.locator("#teamActive input")).toBeFocused();
   await expect(teamToggle).toHaveText("Active");
   await a.tap("editTeam", () => page.keyboard.press("Space"));
   await expect(teamToggle).toHaveText("Inactive");

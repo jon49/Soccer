@@ -66,7 +66,7 @@ export default async function playMatchView(state: PlayerStateView) {
     ${opponentPointsView(gameCalc)}
 
     ${() => {
-      let clock = html`<span id=gameTimer _load="gameTimer"
+      let clock = html`<span _load="gameTimer"
         $${when(isGamePaused, () => `data-flash data-start="${gameCalc.getLastEndTime()}"`)}
         $${when(isGameInPlay, `data-start="${gameCalc.getLastStartTime()}" data-total="${gameCalc.total()}"`)}
         $${when(isGameEnded, `data-static data-total="${gameCalc.total()}"`)}>00:00</span>`;

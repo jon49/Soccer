@@ -77,7 +77,7 @@ ${helpView(
   `,
 )}
 
-<div id=schedule-share>
+<div id=scheduleShare>
     ${getScheduleShareView(team)}
 </div>
 
@@ -101,12 +101,10 @@ ${gamesView({ team, gameStates })}
     </div>
 
     <label class=toggle>
-        <input id=home type=checkbox name=home>
-        <span class="off full-width condense-padding nc-button" role="button">Visiting</span>
-        <span class="on full-width condense-padding nc-button" role="button">Home</span>
-    </label>
-
-    <button>Save</button>
+        <input type=checkbox name=home>
+        <span class="off condense-padding nc-button" role="button">Visiting</span>
+        <span class="on condense-padding nc-button" role="button">Home</span>
+    </label> <button>Save</button>
 </form>
 `;
 }
@@ -166,14 +164,11 @@ function getGameView(
   let datetime = game.date && game.time ? `${game.date}T${game.time}` : "";
   let score = formatScore(gameState);
   let past = !isUpcoming(game);
-  return html`<li id=game-${id} class="game-card$${isNext ? " is-next" : ""}$${past ? " is-past" : ""}">
+  return html`<li id=game${id} class="game-card$${isNext ? " is-next" : ""}$${past ? " is-past" : ""}">
     <a class=game-card-main href="/web/match?$${teamQuery}&gameId=${id}">
-        <span class=game-when>${when(
+        <span>${when(
           isNext,
-          () =>
-            html`
-              <span class="game-next-tag">Next</span>
-            `,
+          () => html`<span class="game-next-tag">Next</span> `,
         )}${formatGameDate(game.date)}${when(game.time, (time) => ` · ${formatGameTime(time)}`)}</span>
         <span class=game-opponent>vs ${game.opponent}</span>
         ${when(game.location, (location) => html`<span class=game-where>${location}</span>`)}
@@ -186,12 +181,12 @@ function getGameView(
         <summary aria-label="Edit the game vs ${game.opponent}">&#9998; Edit</summary>
         <form class=game-edit-form _submit=editGame>
             <input type=hidden name=gameId value="${id}">
-            <label for="edit-date-${id}">Date/Time</label>
-            <input id="edit-date-${id}" type=datetime-local name=date required value="$${datetime}">
-            <label for="edit-opponent-${id}">Opponent</label>
-            <input id="edit-opponent-${id}" type=text name=opponent required value="${game.opponent}">
-            <label for="edit-location-${id}">Location</label>
-            <input id="edit-location-${id}" type=text name=location value="${game.location}">
+            <label for="editDate${id}">Date/Time</label>
+            <input id="editDate${id}" type=datetime-local name=date required value="$${datetime}">
+            <label for="editOpponent${id}">Opponent</label>
+            <input id="editOpponent${id}" type=text name=opponent required value="${game.opponent}">
+            <label for="editLocation${id}">Location</label>
+            <input id="editLocation${id}" type=text name=location value="${game.location}">
             <label class=toggle>
                 <input type=checkbox name=home $${when(game.home, "checked")}>
                 <span class="off condense-padding nc-button" role="button">Visiting</span>
@@ -291,7 +286,7 @@ const actions: Actions = {
     let team = await teamGet(teamId);
     await publishTeamSchedule(team);
 
-    await replace(html`<div id=schedule-share>${getScheduleShareView(team)}</div>`);
+    await replace(html`<div id=scheduleShare>${getScheduleShareView(team)}</div>`);
     return "Saved!";
   },
 };

@@ -148,7 +148,7 @@ test.describe("running a match", () => {
     }
 
     await match.coach.goto(`/web/games?teamId=${match.teamId}`);
-    await expect(match.coach.page.locator("#game-1")).toContainText("1 – 0");
+    await expect(match.coach.page.locator("#game1")).toContainText("1 – 0");
   });
 
   test("a match runs offline and syncs once back online", async ({ newCoach, device }) => {
@@ -329,7 +329,7 @@ test.describe("running a match", () => {
     await coach.page.waitForURL(/\/web\/games/);
     await coach.page.waitForLoadState("networkidle");
 
-    await expect(coach.page.locator("#game-1")).toHaveCount(0);
+    await expect(coach.page.locator("#game1")).toHaveCount(0);
     expect((await coach.idb(["team", match.teamId]))?.games).toEqual([]);
     expect(await match.gameState()).toMatchObject({ points: 0, gameTime: [] });
     let ann = await match.playerGame("Ann");

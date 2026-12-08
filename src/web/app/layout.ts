@@ -49,7 +49,7 @@ export function syncCountView(count: number) {
 
 export function loginView() {
   return html`
-    <a id="auth-link" href="/login">Login</a>
+    <a id="authLink" href="/login">Login</a>
   `;
 }
 
@@ -71,26 +71,20 @@ export async function headerView(nav: Nav[] | undefined) {
         </ul>
         <ul>
             <li>
-                ${themeView(theme)}
-
-                ${syncCountView(updated.length)}
-
-                <a href="/web/settings" role="button" class="nc-button" aria-label="Settings">&#9881;</a>
-
-                <button
+                ${themeView(theme)} ${syncCountView(updated.length)} <a
+                    href="/web/settings"
+                    role="button"
+                    class="nc-button"
+                    aria-label="Settings">&#9881;</a> <button
                     type=button
                     class=help-button
                     popovertarget=pageHelp
                     title="How this page works"
-                    aria-label="How this page works">?</button>
-
-                ${
-                  isLoggedIn
-                    ? html`
-                        <a id="auth-link" href="/login/?logout" role="button" class="nc-button">Logout</a>
-                      `
-                    : loginView()
-                }
+                    aria-label="How this page works">?</button> ${
+                      isLoggedIn
+                        ? html`<a id="authLink" href="/login/?logout" role="button" class="nc-button">Logout</a>`
+                        : loginView()
+                    }
             </li>
         </ul>
     </nav>

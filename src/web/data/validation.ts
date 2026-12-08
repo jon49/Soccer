@@ -2,17 +2,6 @@ export async function reject(s: string | string[]) {
   return Promise.reject(s);
 }
 
-interface Value<T> {
-  value: T;
-}
-interface String_ extends Value<string> {}
-export interface String100 extends String_ {}
-export interface String50 extends String_ {}
-export type TableType = string;
-export interface IDType<T extends TableType> extends Value<number> {
-  _id: T;
-}
-
 const notFalsey = async (error: string, val: string | undefined) => (!val ? reject(error) : val);
 
 const maxLength = async (error: string, val: string, maxLength: number) =>
@@ -86,20 +75,6 @@ export const maybe =
   <T, S>(f: (val: T) => Promise<S>) =>
   (val: T | undefined | null) =>
     val == null || val === "" ? Promise.resolve(void 0) : f(val);
-
-export const createDateString =
-  (name: string) =>
-  (val: string | undefined): Promise<string> =>
-    /\d{4}-[01]\d-[0123]\d/.test(val ?? "")
-      ? Promise.resolve(<string>val)
-      : reject(`'${name}' must be a valid date string. But was given '${val}'.`);
-
-export const createTimeString =
-  (name: string) =>
-  (val: string | undefined): Promise<string> =>
-    /\d{2}:\d{2}/.test(val ?? "")
-      ? Promise.resolve(<string>val)
-      : reject(`'${name}' must be a valid time string. But was given '${val}'.`);
 
 export const createDateTimeString =
   (name: string) =>

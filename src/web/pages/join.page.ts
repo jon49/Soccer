@@ -58,8 +58,7 @@ async function render(query: any) {
 <p>Join the team shared by <strong>${preview.json.invitedBy}</strong>?</p>
 <p>You'll both be able to edit everything on it.</p>
 <form _submit=accept>
-  <button>Join</button>
-  <a href="/web/teams" role=button class=nc-button>Cancel</a>
+  <button>Join</button> <a href="/web/teams" role=button class=nc-button>Cancel</a>
 </form>`);
 }
 

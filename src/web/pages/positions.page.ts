@@ -85,16 +85,13 @@ function positionsNameView(positions: string[][]) {
   class=form
   _change=editPositions>
   ${function* positionViews() {
-    let count = 0;
     let row = 0;
     yield html`
       <div class="names-row empty-row">
         <button
-          id="inc--1"
+          id="addRowAbove"
           type="button"
-          _click="gridSize"
-          data-action="inc"
-          data-row="-1"
+          _click="addRowAbove"
           class="inc add-row"
           aria-label="Add a row at the top"
         >
@@ -105,18 +102,28 @@ function positionsNameView(positions: string[][]) {
 
     for (let xs of positions) {
       yield html`<div class="names-row">
-<button id="dec-${row}" type=button _click=gridSize data-action=dec data-row="${row}" class=inc aria-label="Remove a position from row ${row + 1}">&minus;</button>
+<button id="removePosition${row}" type=button _click=removePosition data-row="${row}" class=inc aria-label="Remove a position from row ${row + 1}">&minus;</button>
             <fieldset class="names nc-join">`;
-      yield xs.map((x) => html`<input id="position${count++}" name="names[]" value="${x}">`);
+      yield xs.map((x) => html`<input name="names[]" value="${x}">`);
       yield html`</fieldset>
-<button id="inc-${row}" type=button _click=gridSize data-action=inc data-row="${row}" class=inc aria-label="Add a position to row ${row + 1}">+</button>
+<button id="addPosition${row}" type=button _click=addPosition data-row="${row}" class=inc aria-label="Add a position to row ${row + 1}">+</button>
     </div>`;
       row++;
     }
 
-    yield html`<div class="names-row empty-row">
-<button id="inc-${row}" type=button _click=gridSize data-action=inc data-row="${row}" class="inc add-row" aria-label="Add a row at the bottom">+ Row</button>
-</div>`;
+    yield html`
+      <div class="names-row empty-row">
+        <button
+          id="addRowBelow"
+          type="button"
+          _click="addRowBelow"
+          class="inc add-row"
+          aria-label="Add a row at the bottom"
+        >
+          + Row
+        </button>
+      </div>
+    `;
   }}
 </form>`;
 }
@@ -211,7 +218,7 @@ function getTemplates(numberOfPlayers: number) {
     ${grid.map(
       (x, i) => html`
   <form _submit=createFormation class=inline>
-  <button class="outline secondary formation">${getTemplate(x)}</button>
+  <button class="outline secondary">${getTemplate(x)}</button>
   <input type=hidden name=index value="${i}">
   <input type=hidden name=numberOfPlayers value="${numberOfPlayers}">
   </form>`,
@@ -291,53 +298,47 @@ const positionValidator = {
   names: createArrayOf(maybe(createString25("Position Name"))),
 };
 
-const gridValidator = {
+const rowValidator = {
   ...queryTeamIdValidator,
-  action: createString25("Action"),
   row: (num: number) => createNumber("Row", num),
 };
 
+// The grid's + and − buttons change the team's formation with `resize`, then
+// draw the grid and its preview again. Each button keeps its focus, as the
+// one drawn in its place has its id.
+async function resizeGrid(teamId: TeamId, resize: (positions: string[][]) => void) {
+  let o = await positionGetAll(teamId);
+  resize(o.positions);
+  let positions = o.positions.filter((xs) => xs.length);
+  await positionsSave(teamId, { ...o, positions });
+
+  await replace(
+    positionsNameView(positions),
+    formationPreview(positions),
+    setupGuideView(await teamGet(teamId), "formation"),
+  );
+  return "Saved!";
+}
+
 const actions: Actions = {
-  async gridSize({ query }) {
-    let { teamId, action, row } = await validateObject(query, gridValidator);
+  async addRowAbove({ query }) {
+    let { teamId } = await validateObject(query, queryTeamIdValidator);
+    return resizeGrid(teamId, (rows) => rows.unshift([""]));
+  },
 
-    let o = await positionGetAll(teamId);
+  async addRowBelow({ query }) {
+    let { teamId } = await validateObject(query, queryTeamIdValidator);
+    return resizeGrid(teamId, (rows) => rows.push([""]));
+  },
 
-    let positions = o.positions;
-    for (let i = 0; i < positions.length; i++) {
-      if (row !== i) continue;
+  async addPosition({ query }) {
+    let { teamId, row } = await validateObject(query, rowValidator);
+    return resizeGrid(teamId, (rows) => rows[row]?.push(""));
+  },
 
-      let xs = positions[i];
-      if (xs) {
-        xs.length = action === "inc" ? xs.length + 1 : Math.max(0, xs.length - 1);
-        for (let j = 0; j < xs.length; j++) {
-          xs[j] ??= "";
-        }
-      } else {
-        positions[i] = [""];
-      }
-    }
-
-    if (row === -1) {
-      positions.unshift([""]);
-    }
-
-    if (row > positions.length - 1) {
-      positions.push([""]);
-    }
-
-    positions = positions.filter((xs) => xs.length);
-    await positionsSave(teamId, {
-      ...o,
-      positions,
-    });
-
-    await replace(
-      positionsNameView(positions),
-      formationPreview(positions),
-      setupGuideView(await teamGet(teamId), "formation"),
-    );
-    return "Saved!";
+  async removePosition({ query }) {
+    let { teamId, row } = await validateObject(query, rowValidator);
+    return resizeGrid(teamId, (rows) => rows[row]?.pop());
   },
 
   async editPositions({ query, data }) {

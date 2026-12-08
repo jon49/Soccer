@@ -35,7 +35,7 @@ function scorersPopover(
   scorers: Scorer[],
 ): { button: string; popover: string } | undefined {
   if (!scorers.length) return;
-  let id = `scorers-${gameState.gameId}`;
+  let id = `scorers${gameState.gameId}`;
   let credited = scorers.reduce((acc, x) => acc + x.points, 0);
   let rows = scorers.map(
     (x) => `
@@ -271,7 +271,7 @@ export function renderScheduleHtml(
   .badge-home { background: var(--badge-home-bg); color: var(--badge-home-fg); }
   /* Outlined rather than filled, so it reads apart from Home in grayscale. */
   .badge-away { color: var(--badge-away-fg); border-color: currentColor; }
-  #theme-toggle {
+  #themeToggle {
     position: fixed;
     top: 1rem;
     right: 1rem;
@@ -286,7 +286,7 @@ export function renderScheduleHtml(
 </style>
 </head>
 <body>
-<button id="theme-toggle" aria-label="Toggle dark mode" type="button"></button>
+<button id="themeToggle" aria-label="Toggle dark mode" type="button"></button>
 <h1>${escapeHtml(title)}</h1>
 <ul class="schedule">
 ${items}
@@ -322,7 +322,7 @@ ${items}
   // remembered per-browser so it sticks on the next visit. With no explicit
   // choice, the CSS above already follows prefers-color-scheme.
   var root = document.documentElement;
-  var button = document.getElementById("theme-toggle");
+  var button = document.getElementById("themeToggle");
   if (!button) return;
 
   function systemPrefersDark() {

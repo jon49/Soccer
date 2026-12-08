@@ -77,12 +77,12 @@ ${helpView(
     class=form
     >
     <div>
-        <label for=team-input>Team Name:</label><input id=team-input name=name type=text value="${team.name}">
+        <label for=teamInput>Team Name:</label><input id=teamInput name=name type=text value="${team.name}">
     </div>
     <div>
-        <label for=year-input>Year:</label> <input id=year-input name=year type=text value="${team.year}">
+        <label for=yearInput>Year:</label> <input id=yearInput name=year type=text value="${team.year}">
     </div>
-    <div id=team-active>
+    <div id=teamActive>
         <label class=toggle>
             <input name=active type=checkbox $${when(team.active, "checked")}>
             <span class="off nc-button" role="button">Inactive</span>
@@ -150,10 +150,10 @@ function statusToggle(player: TeamPlayer) {
   let [, label] = statusCycle[i];
   let [next] = statusCycle[(i + 1) % statusCycle.length];
   return html`
-<span id="player-status-${player.id}" class=status-toggle>
+<span id="playerStatus${player.id}" class=status-toggle>
     <input type=hidden name=status value="${current}">
     <button
-        id="player-status-button-${player.id}"
+        id="playerStatusButton${player.id}"
         type=button
         _click=nextStatus
         data-next="${next}"
@@ -162,10 +162,8 @@ function statusToggle(player: TeamPlayer) {
 }
 
 function playerView(player: TeamPlayer) {
-  let playerId_: string = `edit-player${player.id}`;
-
   return html`
-<li id="active-${playerId_}" class="player-row">
+<li class="player-row">
     <form _change=editPlayer data-player-id="${player.id}">
         <input
             class=player-number
@@ -175,7 +173,6 @@ function playerView(player: TeamPlayer) {
             placeholder="#"
             aria-label="Number">
         <input
-            class=player-name-input
             name=name
             type=text
             value="${player.name}"

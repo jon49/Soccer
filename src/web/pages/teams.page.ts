@@ -120,9 +120,7 @@ async function getTeamView(team: Team) {
     <li class=team-card>
         <a class=team-name href="/web/players?teamId=${teamId}">${team.name} - ${team.year}${when(
           isSharedTeamId(teamId),
-          html`
-            <span class="badge">Shared</span>
-          `,
+          html` <span class="badge">Shared</span>`,
         )}</a>
         ${
           next
@@ -137,7 +135,7 @@ async function getTeamView(team: Team) {
           (step) =>
             html`<p class=team-setup>Next step: <a href="${step.url}">${step.title}</a></p>`,
         )}
-        <a class=team-games href="/web/games?teamId=${teamId}">Games</a>
+        <a href="/web/games?teamId=${teamId}">Games</a>
     </li>`;
 }
 

@@ -237,10 +237,10 @@ export class Coach {
   async publishSchedule(teamId: number | string): Promise<string> {
     await this.goto(`/web/games?teamId=${teamId}`);
     let published = await this.tap("publishSchedule", () =>
-      this.page.locator("#schedule-share button").click(),
+      this.page.locator("#scheduleShare button").click(),
     );
     expect(published.failed).toBe(false);
-    await expect(this.page.locator("#schedule-share")).toContainText("Shared schedule:");
+    await expect(this.page.locator("#scheduleShare")).toContainText("Shared schedule:");
     return (await this.idb<{ scheduleFileId: string }>(["team", teamId]))!.scheduleFileId;
   }
 
@@ -252,12 +252,12 @@ export class Coach {
     await this.page.click("button:has-text('Share this team')");
     await this.page.waitForURL(/invite=/);
     let space = new URL(this.page.url()).searchParams.get("teamId")!;
-    return { space, invite: await this.page.inputValue("#invite-link") };
+    return { space, invite: await this.page.inputValue("#inviteLink") };
   }
 
   async newInvite(space: string): Promise<string> {
     await this.goto(`/web/share?teamId=${space}`);
-    let link = this.page.locator("#invite-link");
+    let link = this.page.locator("#inviteLink");
     let old = (await link.count()) ? await link.inputValue() : "";
     await this.page.click("#invite form button");
     await expect(link).toHaveValue(/\/web\/join\/\?code=/);

@@ -35,7 +35,7 @@ ${helpView(html`
   </p>
 `)}
 
-<div class=row>
+<div>
     ${stats.map((x) => {
       let description = getStatDescription(x.id);
       return html`

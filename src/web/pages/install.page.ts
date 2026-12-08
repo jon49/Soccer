@@ -41,7 +41,7 @@ const howTos = (): HowTo[] => [
         <li>Tap <strong>Add to Home Screen</strong>, then <strong>Add</strong>.</li>
         <li>Open Soccer from your home screen.</li>
       </ol>
-      <p class="muted">Needs iOS 16.4 or later. On an older iPhone, open this page in Safari.</p>
+      <p>Needs iOS 16.4 or later. On an older iPhone, open this page in Safari.</p>
     `,
   },
   {
@@ -111,7 +111,7 @@ const howTos = (): HowTo[] => [
         <li>Choose <strong>File</strong> &rarr; <strong>Add to Dock</strong>.</li>
         <li>Click <strong>Add</strong>. Soccer opens from the Dock like any other app.</li>
       </ol>
-      <p class="muted">Needs macOS Sonoma (14) or later.</p>
+      <p>Needs macOS Sonoma (14) or later.</p>
     `,
   },
   {
@@ -129,7 +129,7 @@ const howTos = (): HowTo[] => [
 const render = () => html`
 <h2>Install the app</h2>
 
-<div id=install>
+<div>
   <p class=installed-note>You're using the installed app. To put it on another phone or
   computer, open this site there and follow its steps below.</p>
 

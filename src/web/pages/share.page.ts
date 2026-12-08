@@ -39,7 +39,7 @@ async function copy(button: HTMLElement) {
     await navigator.clipboard.writeText(button.dataset.url ?? "");
     button.textContent = "Copied!";
   } catch {
-    (document.getElementById("invite-link") as HTMLInputElement | null)?.select();
+    (document.getElementById("inviteLink") as HTMLInputElement | null)?.select();
   }
 }
 
@@ -54,7 +54,7 @@ function inviteView(invite?: Invite) {
     url,
     (url: string) => html`
   <p>Send this link to the coach you want to add. It works for one person and expires in 7 days.</p>
-  <input id=invite-link type=text readonly value="${url}">
+  <input id=inviteLink type=text readonly value="${url}">
   <button type=button _click=copyInvite data-url="${url}">Copy</button>
   <button type=button _click=shareInvite data-url="${url}">Share</button>`,
   )}

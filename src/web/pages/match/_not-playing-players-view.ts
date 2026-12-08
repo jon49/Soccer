@@ -9,10 +9,9 @@ export async function notPlayingPlayersView(state: PlayerStateView) {
     state.isGameInPlay(),
   ]);
 
-  return notPlayingPlayers.map((x) => {
-    let id = `not-playing-${x.playerId}`;
-    return html`
-<li id="${id}">
+  return notPlayingPlayers.map(
+    (x) => html`
+<li>
     <button
         type=button
         class="bench-item game-shader"
@@ -22,7 +21,6 @@ export async function notPlayingPlayersView(state: PlayerStateView) {
         >
         <span class=player-name>${x.name} ${x.number}${subMark(x)}</span>
         <span
-            id="${id}-timer"
             class=player-time
             _load="gameTimer"
             data-total="${x.calc.total()}"
@@ -30,6 +28,6 @@ export async function notPlayingPlayersView(state: PlayerStateView) {
             $${when(isGameInPlay, () => `data-game-start="${x.calc.gameCalc.getLastStartTime()}"`)}
             data-static>00:00</span>
     </button>
-</li>`;
-  });
+</li>`,
+  );
 }
