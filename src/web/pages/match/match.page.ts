@@ -36,7 +36,12 @@ import {
   teamGet,
   teamSave,
 } from "../../data/repo-team.js";
-import { playerGameAllGet, playerGameSave, statIds } from "../../data/repo-player-game.js";
+import {
+  matchSave,
+  playerGameAllGet,
+  playerGameSave,
+  statIds,
+} from "../../data/repo-player-game.js";
 import { publishTeamSchedule } from "../../data/repo-schedule.js";
 import { teamNav } from "../_shared-views.js";
 import { queryTeamIdGameIdValidator } from "../../data/validators.js";
@@ -86,32 +91,32 @@ async function changeGameClock(
   let gameState = await gameStateGet(teamId, gameId);
   let calc = new GameTimeCalculator(gameState);
   update(gameState, calc);
-  await gameStateSave(teamId, gameState);
 
   let players = await playerGameAllGet(
     teamId,
     gameId,
     team.players.map((x) => x.id),
   );
-  await Promise.all(
-    updatePlayers(players, calc).map((player) =>
-      new PlayerGameTimeCalculator(player, calc).save(teamId),
-    ),
+  await matchSave(
+    teamId,
+    updatePlayers(players, calc).map((x) => new PlayerGameTimeCalculator(x, calc).record()),
+    gameState,
   );
   return { team, teamId, gameId };
 }
 
+// Takes the player out, returning their record to save.
 async function inPlayerOut(state: PlayerStateView, playerId: number) {
   let [player, gameState] = await Promise.all([state.playerGame(playerId), state.gameState()]);
   let gameCalc = new GameTimeCalculator(gameState);
   applyInPlayerOut(player, gameCalc);
-  await new PlayerGameTimeCalculator(player, gameCalc).save(state.teamId);
+  return new PlayerGameTimeCalculator(player, gameCalc).record();
 }
 
 async function onDeckPlayerOut(state: PlayerStateView, playerId: number) {
   let player = await state.playerGame(playerId);
   applyOnDeckPlayerOut(player);
-  await playerGameSave(state.teamId, player);
+  return player;
 }
 
 const dataNotesValidator = {
@@ -138,8 +143,7 @@ async function addGoal(state: PlayerStateView, playerId: number, points: number)
   if (!goal) player.stats.push((goal = { statId: statIds.Goal, count: 0 }));
   goal.count += points;
   gameState.points += points;
-  await gameStateSave(state.teamId, gameState);
-  await playerGameSave(state.teamId, player);
+  await matchSave(state.teamId, [player], gameState);
 }
 
 // The play view, drawn again after a change. Its actions show no "Saved!":
@@ -184,12 +188,13 @@ const actions: Actions = {
       state.onDeckPlayers(),
     ]);
 
-    await Promise.all([
+    let players = await Promise.all([
       ...inPlayPlayers.map((player) => inPlayerOut(state, player.playerId)),
       ...onDeckPlayers
         .filter((x) => x.status.targetPosition != null)
         .map((player) => onDeckPlayerOut(state, player.playerId)),
     ]);
+    await matchSave(o.teamId, players);
 
     await redraw(o.teamId, o.gameId);
   },
@@ -204,7 +209,7 @@ const actions: Actions = {
     let { teamId, playerId, gameId } = await validateObject(query, queryTeamGamePlayerValidator);
     let state = new PlayerStateView(teamId, gameId);
 
-    await inPlayerOut(state, playerId);
+    await matchSave(teamId, [await inPlayerOut(state, playerId)]);
 
     await redraw(teamId, gameId);
   },
@@ -215,14 +220,13 @@ const actions: Actions = {
     let { teamId, playerId, gameId } = await validateObject(query, queryTeamGamePlayerValidator);
     let state = new PlayerStateView(teamId, gameId);
     let current = await state.playerGame(playerId);
-    if (isInPlayPlayer(current)) {
-      await inPlayerOut(state, playerId);
-    } else if (isOnDeckPlayer(current)) {
-      await onDeckPlayerOut(state, playerId);
-    }
-    let [player] = await playerGameAllGet(teamId, gameId, [playerId]);
+    let player = isInPlayPlayer(current)
+      ? await inPlayerOut(state, playerId)
+      : isOnDeckPlayer(current)
+        ? await onDeckPlayerOut(state, playerId)
+        : current;
     player.status = { _: "notPlaying" };
-    await playerGameSave(teamId, player);
+    await matchSave(teamId, [player]);
 
     await redraw(teamId, gameId);
   },
@@ -230,7 +234,7 @@ const actions: Actions = {
   async cancelOnDeck({ query }) {
     let { teamId, playerId, gameId } = await validateObject(query, queryTeamGamePlayerValidator);
     let state = new PlayerStateView(teamId, gameId);
-    await onDeckPlayerOut(state, playerId);
+    await matchSave(teamId, [await onDeckPlayerOut(state, playerId)]);
 
     await redraw(teamId, gameId);
   },

@@ -96,22 +96,45 @@ async function delMany(keys: IDBValidKey[]) {
   await delMany1(keys);
 }
 
-const _updated = async (key: IDBValidKey) => {
-  await update1("updated", (val?: Updated) => {
-    if (Array.isArray(key)) {
-      key = JSON.stringify(key);
-    }
+// A key as "updated" queues it: an array as JSON, anything but a string or
+// number as a string.
+function updatedKey(key: IDBValidKey): string | number {
+  if (Array.isArray(key)) return JSON.stringify(key);
+  if (typeof key !== "string" && typeof key !== "number") return key.toString();
+  return key;
+}
 
-    // If key is not string or number then make it a string.
-    if (typeof key !== "string" && typeof key !== "number") {
-      key = key.toString();
-    }
-
-    return (val || new Set()).add(key);
-  });
-  // In a page, something new to sync (app/sync.ts).
+// In a page, something new to sync (app/sync.ts).
+function changed() {
   if (typeof document !== "undefined") document.dispatchEvent(new Event("db:changed"));
+}
+
+const _updated = async (key: IDBValidKey) => {
+  await update1("updated", (val?: Updated) => (val || new Set()).add(updatedKey(key)));
+  changed();
 };
+
+// Writes the records and queues the keys of those with a `_rev` to sync, all
+// in one transaction.
+async function setAll(entries: [IDBValidKey, any][]) {
+  if (!entries.length) return;
+  cacheWrites(entries);
+  try {
+    await open("readwrite", async (s) => {
+      let updated = (await promisifyRequest<Updated | undefined>(s.get("updated"))) ?? new Set();
+      for (let [key, value] of entries) {
+        s.put(value, key);
+        if ("_rev" in value) updated.add(updatedKey(key));
+      }
+      s.put(updated, "updated");
+      await promisifyRequest(s.transaction);
+    });
+  } catch (e) {
+    uncache(entries.map((x) => x[0]));
+    throw e;
+  }
+  changed();
+}
 
 function set<K extends keyof DBAccessors>(
   key: K,
@@ -120,17 +143,13 @@ function set<K extends keyof DBAccessors>(
 ): Promise<void>;
 function set<T>(key: string | any[], value: T, sync?: boolean): Promise<void>;
 async function set(key: string | any[], value: any, sync = true) {
-  // Write before queueing: a sync that confirms this key in between then sees
-  // the new value, differing from what it sent, and leaves the key queued.
+  if (sync && "_rev" in value) return setAll([[key, value]]);
   cacheWrites([[key, value]]);
   try {
     await set1(key, value);
   } catch (e) {
     uncache([key]);
     throw e;
-  }
-  if (sync && "_rev" in value) {
-    await _updated(key);
   }
 }
 
@@ -164,12 +183,20 @@ function transaction<T>(
   mode: IDBTransactionMode,
   callback: (store: IDBObjectStore) => T | PromiseLike<T>,
 ): Promise<T> {
-  store ??= createStore("keyval-store", "keyval");
-  if (mode === "readonly") return store(mode, callback);
-  return store(mode, callback).finally(forget);
+  if (mode === "readonly") return open(mode, callback);
+  return open(mode, callback).finally(forget);
 }
 
-export { update, set, get, getMany, setMany, keys, delMany, transaction, promisifyRequest };
+// The same, but leaves the cache to the caller.
+function open<T>(
+  mode: IDBTransactionMode,
+  callback: (store: IDBObjectStore) => T | PromiseLike<T>,
+): Promise<T> {
+  store ??= createStore("keyval-store", "keyval");
+  return store(mode, callback);
+}
+
+export { update, set, setAll, get, getMany, setMany, keys, delMany, transaction, promisifyRequest };
 
 export const themes = ["dark", "light", null] as const;
 export type Theme = (typeof themes)[number];

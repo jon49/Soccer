@@ -1,5 +1,16 @@
-import { Stats, Stat, get, getMany, PlayerGame, Positions, set, type TeamId } from "./db.js";
-import { teamGet } from "./repo-team.js";
+import {
+  Stats,
+  Stat,
+  get,
+  getMany,
+  GameState,
+  PlayerGame,
+  Positions,
+  set,
+  setAll,
+  type TeamId,
+} from "./db.js";
+import { gameStateEntry, teamGet } from "./repo-team.js";
 import { reject } from "./validation.js";
 
 function getPlayerGameKey(teamId: TeamId, gameId: number, playerId: number) {
@@ -8,6 +19,18 @@ function getPlayerGameKey(teamId: TeamId, gameId: number, playerId: number) {
 
 export async function playerGameSave(teamId: TeamId, playerGame: PlayerGame) {
   await set(getPlayerGameKey(teamId, playerGame.gameId, playerGame.playerId), playerGame);
+}
+
+// Saves the players' records, and the game's state with them, in one
+// transaction.
+export async function matchSave(teamId: TeamId, players: PlayerGame[], gameState?: GameState) {
+  await setAll([
+    ...(gameState ? [gameStateEntry(teamId, gameState)] : []),
+    ...players.map((x): [IDBValidKey, PlayerGame] => [
+      getPlayerGameKey(teamId, x.gameId, x.playerId),
+      x,
+    ]),
+  ]);
 }
 
 export async function playerGameAllGet(teamId: TeamId, gameId: number, playerIds: number[]) {

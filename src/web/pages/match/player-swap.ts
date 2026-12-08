@@ -1,6 +1,6 @@
 import { isInPlayPlayer, isOnDeckPlayer } from "./shared.js";
 import { computeSwapAll } from "./player-swap-logic.js";
-import { playerGameAllGet, playerGameSave } from "../../data/repo-player-game.js";
+import { matchSave, playerGameAllGet } from "../../data/repo-player-game.js";
 import { teamGet, gameStateGet } from "../../data/repo-team.js";
 import { maybe, required, createIdNumber } from "../../data/validation.js";
 import { queryTeamIdGameIdValidator } from "../../data/validators.js";
@@ -32,7 +32,5 @@ export async function swapAll(query: any) {
   let gameState = await gameStateGet(teamId, gameId);
 
   let { playersToSave } = computeSwapAll(onDeckPlayers, inPlayers, gameState);
-  for (let player of playersToSave) {
-    await playerGameSave(teamId, player);
-  }
+  await matchSave(teamId, playersToSave);
 }
