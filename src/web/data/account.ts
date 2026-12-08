@@ -2,10 +2,9 @@
 // removes the account and its sessions, and ImageBase's triggers remove the
 // data it synced (see ../ImageBase README, "Deleting an account"). Teams
 // shared with other coaches stay with them.
-import { clear } from "idb-keyval";
 import { authFetch } from "@jon49/web/app/auth.js";
 import * as globalDb from "./global-model.js";
-import { forget } from "./db.js";
+import { clear } from "./db.js";
 import { afterSync } from "@jon49/web/app/sync-queue.js";
 
 const DELETE_URL = "/api/auth/v1/delete";
@@ -14,7 +13,6 @@ const DELETE_URL = "/api/auth/v1/delete";
 async function clearDevice() {
   let { theme } = await globalDb.settings();
   await clear();
-  forget();
   if (theme) await globalDb.setTheme(theme);
 }
 
