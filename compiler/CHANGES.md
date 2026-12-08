@@ -222,3 +222,33 @@ holds 3,587 closures against tsx-class's 3,592. Meanwhile the lifted module
 functions add about 7.5 KB of compiled code. The closure version renders
 exactly as tsx-class does (DOM and text compared across 33 page states), and
 passes the same 59 e2e and 159 unit tests.
+
+### 2026-12-08: tsx-context against master
+
+tsx-context at 597a1cb (timer 87aa544's compiler) against master at f3d168d,
+which now compacts its `` html`...` `` templates (no whitespace text nodes)
+and has camelCase ids; this branch has neither commit. Production builds,
+desktop Chromium, 5-run medians, run in both orders (the two numbers are the
+two passes).
+
+| | master | tsx-context |
+|---|---|---|
+| Heap after GC, match page | 2,515 / 2,514 KB | 2,644 / 2,639 KB |
+| DOM nodes, match page | 387 | 845 / 797 |
+| 50 page changes, script time | 27 / 26 ms | 27 / 28 ms |
+| Match taps (6 rounds), script time | 156 / 158 ms | 146 / 146 ms |
+| Match taps (6 rounds), layout time | 75 / 75 ms | 67 / 68 ms |
+| Heap snapshot: DOM ("native") | 183 KB | 273 KB |
+| Heap snapshot: compiled code | 605 KB | 650 KB |
+| Heap snapshot: closures | 3,403 | 3,578 |
+| JS loaded at startup, gzip | 17.8 KB | 20.7 KB |
+| JS the match page adds, gzip | 10.3 KB | 10.8 KB |
+| All JS (with `sw.js`), gzip per file | 53.4 KB | 62.6 KB |
+| `src/web` without tests: lines | 10,171 | 11,583 |
+| `src/web` without tests: non-space characters | 247,754 | 274,893 |
+
+Match taps take about 10 ms less script and 8 ms less layout over the
+whole workload. Wall time is the same (about 8.3 s), and so is moving
+between pages. Everything else costs more: 5% more heap, twice the DOM
+nodes since master dropped its whitespace text nodes (606 before), 2.9 KB
+more JS at startup, and 11% more source.
