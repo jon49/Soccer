@@ -269,7 +269,7 @@ test("match taps and pages, test data", async () => {
     await page.evaluate(() => ((window as any).__taps = []));
     for (let i = 0; i < ROUNDS; i++) {
       for (let tab of ["percentagePlayed", "activitiesPerformed", "timePlayed"]) {
-        await coach.tap("tab", () => page.click(`#${tab}`));
+        await coach.tap("showTab", () => page.click(`#${tab}`));
       }
     }
     await page.waitForTimeout(500);
