@@ -15,6 +15,7 @@
     "install:native": "make -C native install",
     "test:native": "make -C native test",
     "check": "tsc --noEmit && tsc -p e2e",
+    "show": "node tasks/show.mjs",
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check"
   },
