@@ -26,6 +26,9 @@ for (let scheme of ["light", "dark"] as const) {
       if (SHOTS) await grayscaleShot(page, `${SHOTS}/${scheme}-${label}.png`);
     };
 
+    await page.goto("/");
+    await page.waitForLoadState("networkidle");
+    await check("front");
     await page.goto("/register/");
     await page.waitForLoadState("networkidle");
     await check("register");

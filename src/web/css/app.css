@@ -63,8 +63,7 @@
 /* nimble dims small print, figure captions and placeholders by fading the
  * text color, below 7:1. */
 :where(input, select, textarea) + small,
-figcaption,
-blockquote :is(footer, cite) {
+figcaption {
   color: var(--app-muted);
 }
 
