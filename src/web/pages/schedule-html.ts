@@ -16,12 +16,12 @@ export interface GameGoals {
   points: number;
 }
 
-interface Scorer {
+export interface Scorer {
   name: string;
   points: number;
 }
 
-function pointsLabel(points: number, basketballMode: boolean | undefined): string {
+export function pointsLabel(points: number, basketballMode: boolean | undefined): string {
   let unit = basketballMode ? "point" : "goal";
   return `${points} ${unit}${points === 1 ? "" : "s"}`;
 }
@@ -85,7 +85,7 @@ function gameCard(game: Game, score: string): string {
 </li>`;
 }
 
-function scorersByGame(team: Team, goals: GameGoals[]): Map<number, Scorer[]> {
+export function scorersByGame(team: Team, goals: GameGoals[]): Map<number, Scorer[]> {
   let names = new Map(team.players.map((x) => [x.id, x.name]));
   let result = new Map<number, Scorer[]>();
   for (let goal of goals) {

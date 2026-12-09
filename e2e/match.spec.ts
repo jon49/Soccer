@@ -317,6 +317,24 @@ test.describe("running a match", () => {
     expect(isRunning(game?.gameTime)).toBe(true);
   });
 
+  test("the game page's points open who scored", async ({ newCoach }) => {
+    let coach = await newCoach("coach");
+    let match = await matchSetup(coach);
+    await match.lineup("Ann", "Bo", "Cy", "Dee");
+    await match.start();
+    await match.goal("Ann");
+    await match.goal("Bo");
+    await match.goal("Ann");
+    await match.goalNoScorer();
+
+    await coach.goto(`/web/match?teamId=${match.teamId}&gameId=1`);
+    let scorers = coach.page.locator("#scorers");
+    await expect(scorers).toBeHidden();
+    await coach.page.click("[popovertarget=scorers]:has-text('4')");
+    await expect(scorers).toBeVisible();
+    await expect(scorers.locator("li")).toHaveText(["Ann2 goals", "Bo1 goal", "Other1 goal"]);
+  });
+
   test("deleting a game removes it from the schedule", async ({ newCoach }) => {
     let coach = await newCoach("coach");
     let match = await matchSetup(coach);
