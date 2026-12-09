@@ -228,8 +228,10 @@ class GameTimer {
     el.textContent = formatTime(grandTotal);
     if (el.hasAttribute("data-highlight-stale")) {
       let staleAfter = +(el.dataset.staleAfter || 0) || DEFAULT_STALE_AFTER_MS;
-      let start_ = +(start || 0) || currentTime;
-      let stint = currentTime - start_;
+      // The player's time on the field since coming in from the bench
+      // (data-stint-total, the stint's closed intervals), not since their
+      // last move or pause.
+      let stint = computeTotal(currentTime, start, el.dataset.stintTotal);
       // The player card's bar: fresh, then warm at half the stale limit, then
       // stale. No level while the clock is stopped.
       let level =

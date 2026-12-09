@@ -52,6 +52,27 @@ pub fn player_times_current_total(times []PlayerGameTime, now i64) i64 {
 	return total
 }
 
+// game_time_between: how long the game clock ran between `from` and `to`.
+pub fn game_time_between(times []GameTime, from i64, to i64) i64 {
+	mut total := i64(0)
+	for t in times {
+		if t.start == 0 {
+			continue
+		}
+		end := if t.end == 0 || t.end > to { to } else { t.end }
+		start := if t.start > from { t.start } else { from }
+		if end > start {
+			total += end - start
+		}
+	}
+	return total
+}
+
+// A player whose next interval starts within this much game time of the last
+// one ending stayed on the field: they moved to another position, or the game
+// was paused. (The two ends are stamped a moment apart.)
+pub const stint_gap_ms = i64(1_000)
+
 // ---- the game clock (GameTimeCalculator) ----
 
 pub fn (mut g GameState) clock_start(now i64) {
@@ -171,6 +192,26 @@ pub fn (mut p PlayerGame) clock_out(now i64) {
 
 pub fn (p PlayerGame) last_start() i64 {
 	return if p.game_time.len > 0 { p.game_time.last().start } else { 0 }
+}
+
+// stint_total: the closed time of the player's current stint on the field,
+// the run of intervals at the end with no game time between them, so a move
+// to another position or a pause doesn't start a new stint, but coming back in
+// from the bench does. An interval still running isn't counted.
+pub fn (p PlayerGame) stint_total(game []GameTime) i64 {
+	times := p.game_time.filter(it.start != 0)
+	mut total := i64(0)
+	for i := times.len - 1; i >= 0; i-- {
+		t := times[i]
+		if t.end != 0 {
+			total += t.end - t.start
+		}
+		if i == 0 || times[i - 1].end == 0
+			|| game_time_between(game, times[i - 1].end, t.start) > stint_gap_ms {
+			break
+		}
+	}
+	return total
 }
 
 pub fn (p PlayerGame) current_position() string {

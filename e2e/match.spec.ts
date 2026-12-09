@@ -355,6 +355,9 @@ test.describe("moving players during a match", () => {
     expect(ann?.gameTime.map((x) => x.position)).toEqual([names[0], names[3]]);
     expect(playedMs(ann?.gameTime)).toBeGreaterThanOrEqual(500);
     expect(isRunning(ann?.gameTime)).toBe(true);
+    // The card's time-in bar counts from when Ann came on, not from the move.
+    let stint = await match.position(3).locator(".player-time").getAttribute("data-stint-total");
+    expect(Number(stint)).toBeGreaterThanOrEqual(500);
   });
 
   test("moving onto another field player swaps the two, clocks running", async ({ newCoach }) => {

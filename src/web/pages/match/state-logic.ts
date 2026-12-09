@@ -47,6 +47,24 @@ export function getCurrentTotal(times: { start?: number; end?: number }[]) {
   return total;
 }
 
+// How long the game clock ran between `from` and `to`.
+export function gameTimeBetween(
+  times: { start?: number; end?: number }[],
+  from: number,
+  to: number,
+) {
+  return times.reduce((acc, { start, end }) => {
+    if (!start) return acc;
+    let overlap = Math.min(end ?? to, to) - Math.max(start, from);
+    return overlap > 0 ? acc + overlap : acc;
+  }, 0);
+}
+
+// A player whose next interval starts within this much game time of the last
+// one ending stayed on the field: they moved to another position, or the game
+// was paused. (The two ends are stamped a moment apart.)
+export const STINT_GAP_MS = 1_000;
+
 export class PlayerGameTimeCalculatorBase {
   times: PlayerGameTime[];
   player: PlayerGame;
@@ -121,6 +139,27 @@ export class PlayerGameTimeCalculatorBase {
 
   currentTotal() {
     return getCurrentTotal(this.times);
+  }
+
+  // The closed time of the player's current stint on the field: the run of
+  // intervals at the end with no game time between them, so a move to another
+  // position or a pause doesn't start a new stint, but coming back in from
+  // the bench does. An interval still running isn't counted.
+  stintTotal() {
+    let times = this.times.filter((x) => x.start);
+    let total = 0;
+    for (let i = times.length - 1; i >= 0; i--) {
+      let { start, end } = times[i];
+      if (end) total += end - (start as number);
+      let prev = times[i - 1];
+      if (
+        !prev?.end ||
+        gameTimeBetween(this.gameCalc.times, prev.end, start as number) > STINT_GAP_MS
+      ) {
+        break;
+      }
+    }
+    return total;
   }
 
   isGameOn() {

@@ -515,7 +515,8 @@ fn (mut app App) draw_position(m core.Match, pos int, name string, r gui.Rect, s
 		mut bar := t.border
 		if limit := stale_limit {
 			if m.state.is_in_play() && p.last_start() > 0 {
-				stint := now - p.last_start()
+				// Since coming in from the bench, not since the last move or pause.
+				stint := p.stint_total(m.state.game_time) + now - p.last_start()
 				bar = if stint >= limit {
 					t.stale
 				} else if stint >= limit / 2 {

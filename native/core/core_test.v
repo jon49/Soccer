@@ -161,6 +161,38 @@ fn test_player_clock() {
 	assert q.game_time.len == 0
 }
 
+fn test_stint_total() {
+	t := i64(1_000_000)
+	assert game_time_between([GameTime{t, t + 100}, GameTime{t + 200, t + 300}, GameTime{
+		start: t + 400
+	}], t + 50, t + 450) == 200
+	open := [GameTime{
+		start: t
+	}]
+	moved := PlayerGame{
+		game_time: [PlayerGameTime{t, t + 100, 'A'}, PlayerGameTime{t + 101, t + 300, 'B'}, PlayerGameTime{
+			start:    t + 300
+			position: 'A'
+		}]
+	}
+	assert moved.stint_total(open) == 299
+	paused := PlayerGame{
+		game_time: [PlayerGameTime{t, t + 100, 'A'}, PlayerGameTime{t + 5_000, t + 5_200, 'A'},
+			PlayerGameTime{
+				position: 'A'
+			}]
+	}
+	assert paused.stint_total([GameTime{t, t + 100}, GameTime{t + 5_000, t + 5_200}]) == 300
+	back_in := PlayerGame{
+		game_time: [PlayerGameTime{t, t + 100_000, 'A'}, PlayerGameTime{t + 160_000, t + 170_000, 'B'},
+			PlayerGameTime{
+				start:    t + 170_000
+				position: 'A'
+			}]
+	}
+	assert back_in.stint_total(open) == 10_000
+}
+
 // ---- swaps (player-swap-logic.test.ts) ----
 
 fn test_swap_moves_a_queued_player_into_an_empty_position() {

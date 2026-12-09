@@ -51,6 +51,7 @@ function playerCard(
             _load="gameTimer"
             data-start="${player.calc.getLastStartTime()}"
             data-total="${player.calc.total()}"
+            data-stint-total="${player.calc.stintTotal()}"
             data-game-total="${player.calc.gameCalc.total()}"
             $${when(isGameInPlay, () => `data-game-start="${player.calc.gameCalc.getLastStartTime()}"`)}
             $${fairShareAttrs}

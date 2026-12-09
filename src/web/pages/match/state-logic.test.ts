@@ -12,6 +12,7 @@ import {
   filterNotPlayingPlayers,
   GameTimeCalculator,
   PlayerGameTimeCalculatorBase,
+  gameTimeBetween,
 } from "./state-logic.js";
 
 function makeGame(overrides: Partial<GameState> = {}): GameState {
@@ -368,5 +369,75 @@ describe("PlayerGameTimeCalculatorBase", () => {
     assert.equal(calc.isGameOn(), gameCalc.isGameOn());
     gameCalc.end(Date.now() + 1);
     assert.equal(calc.isGameOn(), gameCalc.isGameOn());
+  });
+});
+
+describe("gameTimeBetween", () => {
+  it("sums the game clock's running time between two moments", () => {
+    let times = [{ start: 1_000, end: 1_100 }, { start: 1_200, end: 1_300 }, { start: 1_400 }];
+    assert.equal(gameTimeBetween(times, 1_050, 1_250), 100);
+    assert.equal(gameTimeBetween(times, 1_100, 1_200), 0);
+    assert.equal(gameTimeBetween(times, 1_450, 1_500), 50);
+  });
+});
+
+// Timestamps from T, as a clock never reads 0.
+const T = 1_000_000;
+
+describe("PlayerGameTimeCalculatorBase.stintTotal", () => {
+  it("keeps the stint going across moves to another position", () => {
+    let game = makeGame({ gameTime: [{ start: T + 0 }] });
+    let player = makePlayerGame({
+      gameTime: [
+        { start: T + 0, end: T + 100, position: "A" },
+        { start: T + 101, end: T + 300, position: "B" },
+        { start: T + 300, position: "A" },
+      ],
+    });
+    let calc = new PlayerGameTimeCalculatorBase(player, new GameTimeCalculator(game));
+    assert.equal(calc.stintTotal(), 299);
+  });
+
+  it("keeps the stint going across a pause", () => {
+    let game = makeGame({
+      gameTime: [
+        { start: T + 0, end: T + 100 },
+        { start: T + 5_000, end: T + 5_200 },
+      ],
+    });
+    let player = makePlayerGame({
+      gameTime: [
+        { start: T + 0, end: T + 100, position: "A" },
+        { start: T + 5_000, end: T + 5_200, position: "A" },
+        { position: "A" },
+      ],
+    });
+    let calc = new PlayerGameTimeCalculatorBase(player, new GameTimeCalculator(game));
+    assert.equal(calc.stintTotal(), 300);
+  });
+
+  it("starts a new stint when the player comes back in from the bench", () => {
+    let game = makeGame({ gameTime: [{ start: T + 0 }] });
+    let player = makePlayerGame({
+      gameTime: [
+        { start: T + 0, end: T + 100_000, position: "A" },
+        { start: T + 160_000, end: T + 170_000, position: "B" },
+        { start: T + 170_000, position: "A" },
+      ],
+    });
+    let calc = new PlayerGameTimeCalculatorBase(player, new GameTimeCalculator(game));
+    assert.equal(calc.stintTotal(), 10_000);
+  });
+
+  it("is 0 for a player who just came in", () => {
+    let game = makeGame({ gameTime: [{ start: T + 0 }] });
+    let player = makePlayerGame({
+      gameTime: [
+        { start: T + 0, end: T + 100_000, position: "A" },
+        { start: T + 160_000, position: "B" },
+      ],
+    });
+    let calc = new PlayerGameTimeCalculatorBase(player, new GameTimeCalculator(game));
+    assert.equal(calc.stintTotal(), 0);
   });
 });
